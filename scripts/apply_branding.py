@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply a checked, presentation-only workspace branding overlay to Twenty."""
+"""Apply the version-pinned workspace branding and navigation overlay to Twenty."""
 import argparse
 from pathlib import Path
 
@@ -19,17 +19,6 @@ SERVER = Path("packages/twenty-server/src/engine/core-modules/workspace")
 RESOLVER = SERVER / "workspace.resolver.ts"
 
 REPLACEMENTS = {
-    RESOLVER: [
-        (
-            "import assert from 'assert';",
-            "import assert from 'assert';\n"
-            "import { WorkspaceBrandingStore } from './WorkspaceBrandingStore';",
-        ),
-        (
-            "export class WorkspaceResolver {\n",
-            "export class WorkspaceResolver {\n  private readonly jffBrandingStore = new WorkspaceBrandingStore('/app/packages/twenty-server/dist/front/jff-branding-managed');\n\n  @Query(() => String, { nullable: true })\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async getWorkspaceBranding(@AuthWorkspace() workspace: WorkspaceEntity) {\n    return await this.jffBrandingStore.read(workspace.id);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async updateWorkspaceBranding(\n    @AuthWorkspace() workspace: WorkspaceEntity,\n    @Args('document', { type: () => String }) document: string,\n  ) {\n    return await this.jffBrandingStore.write(workspace.id, document);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async resetWorkspaceBranding(@AuthWorkspace() workspace: WorkspaceEntity) {\n    return await this.jffBrandingStore.reset(workspace.id);\n  }\n\n",
-        ),
-    ],
     CONTENT: [
         (
             "import { Logo } from '@/auth/components/Logo';",
@@ -198,6 +187,66 @@ REPLACEMENTS.update({Path(path): changes for path, changes in {
     ]
 }.items()})
 
+# Integrated server endpoints, administration and mobile home.
+REPLACEMENTS.update({Path(path): changes for path, changes in {
+    "packages/twenty-server/src/engine/core-modules/workspace/workspace.resolver.ts": [
+        [
+            "import assert from 'assert';",
+            "import assert from 'assert';\nimport { workspaceBrandingStore } from './WorkspaceBrandingStore';"
+        ],
+        [
+            "export class WorkspaceResolver {\n",
+            "export class WorkspaceResolver {\n  @Query(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async getWorkspaceBranding(@AuthWorkspace() workspace: WorkspaceEntity): Promise<string> {\n    const { customUrl, subdomainUrl } = this.workspaceDomainsService.getWorkspaceUrls(workspace);\n    return workspaceBrandingStore.effective(workspace.id, [customUrl, subdomainUrl]);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async updateWorkspaceBranding(\n    @AuthWorkspace() workspace: WorkspaceEntity,\n    @Args('workspaceId', { type: () => String }) workspaceId: string,\n    @Args('document', { type: () => String }) document: string,\n    @Args('png', { type: () => String, nullable: true }) png?: string,\n  ): Promise<string> {\n    if (workspace.id !== workspaceId) throw new Error('Workspace changed; reload settings');\n    await workspaceBrandingStore.write(workspace.id, document, png);\n    const { customUrl, subdomainUrl } = this.workspaceDomainsService.getWorkspaceUrls(workspace);\n    return workspaceBrandingStore.effective(workspace.id, [customUrl, subdomainUrl]);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async resetWorkspaceBranding(\n    @AuthWorkspace() workspace: WorkspaceEntity,\n    @Args('workspaceId', { type: () => String }) workspaceId: string,\n  ): Promise<string> {\n    if (workspace.id !== workspaceId) throw new Error('Workspace changed; reload settings');\n    await workspaceBrandingStore.reset(workspace.id);\n    const { customUrl, subdomainUrl } = this.workspaceDomainsService.getWorkspaceUrls(workspace);\n    return workspaceBrandingStore.effective(workspace.id, [customUrl, subdomainUrl]);\n  }\n\n"
+        ]
+    ],
+    "packages/twenty-server/src/main.ts": [
+        [
+            "import { AppModule } from './app.module';",
+            "import { AppModule } from './app.module';\nimport { serveWorkspaceBranding } from './engine/core-modules/workspace/serveWorkspaceBranding';"
+        ],
+        [
+            "  applyCredentialedCors(app, twentyConfigService);",
+            "  applyCredentialedCors(app, twentyConfigService);\n  app.use('/jff-branding-managed', serveWorkspaceBranding);"
+        ]
+    ],
+    "packages/twenty-shared/src/types/SettingsPath.ts": [
+        [
+            "  General = 'general',",
+            "  General = 'general',\n  WorkspaceBranding = 'workspace-branding',"
+        ]
+    ],
+    "packages/twenty-front/src/modules/app/components/SettingsRoutes.tsx": [
+        [
+            "const SettingsGeneral = lazy(() =>",
+            "const SettingsWorkspaceBranding = lazy(() =>\n  import('~/pages/settings/general/SettingsWorkspaceBranding').then((module) => ({\n    default: module.SettingsWorkspaceBranding,\n  })),\n);\n\nconst SettingsGeneral = lazy(() =>"
+        ],
+        [
+            "      <Route path={SettingsPath.General} element={<SettingsGeneral />} />",
+            "      <Route path={SettingsPath.General} element={<SettingsGeneral />} />\n      <Route path={SettingsPath.WorkspaceBranding} element={<SettingsWorkspaceBranding />} />"
+        ]
+    ],
+    "packages/twenty-front/src/modules/settings/hooks/useSettingsNavigationItems.tsx": [
+        [
+            "          path: SettingsPath.General,\n          Icon: IconSettings2,\n          isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],\n        },",
+            "          path: SettingsPath.General,\n          Icon: IconSettings2,\n          isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],\n        },\n        {\n          label: t`Branding`,\n          path: SettingsPath.WorkspaceBranding,\n          Icon: IconColorSwatch,\n          isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],\n        },"
+        ]
+    ],
+    "packages/twenty-front/src/pages/mobile-home/MobileHomePage.tsx": [
+        [
+            "import { MobileHomeAiChatSection }",
+            "import { JffMobileNavigation } from '@/navigation/components/JffMobileNavigation';\nimport { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';\nimport { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';\nimport { useWorkspaceBranding } from '@/auth/sign-in-up/components/useWorkspaceBranding';\nimport { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';\nimport { MobileHomeAiChatSection }"
+        ],
+        [
+            "  const isMobile = useIsMobile();",
+            "  const isMobile = useIsMobile();\n  const workspace = useAtomStateValue(currentWorkspaceState);\n  const editing = useAtomStateValue(isLayoutCustomizationModeEnabledState);\n  const branding = useWorkspaceBranding(isMobile && !!workspace?.id, workspace?.id);"
+        ],
+        [
+            "          <MainNavigationDrawerNavigationContent />",
+            "          {branding.mobileNavigation === 'cards' && !editing && workspace?.id ? (\n            <JffMobileNavigation key={workspace.id} config={branding} />\n          ) : <MainNavigationDrawerNavigationContent />}"
+        ]
+    ]
+}.items()})
+
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:
         return text
@@ -226,6 +275,8 @@ def apply(source: Path) -> None:
     for folder, filename in (
         ("backend", "WorkspaceBrandingStore.ts"),
         ("frontend", "WorkspaceBrandingConfig.ts"),
+        ("backend", "sanitizeBrandingPng.ts"),
+        ("backend", "serveWorkspaceBranding.ts"),
     ):
         overlay = (ROOT / "branding" / folder / filename).read_text(encoding="utf-8")
         target = source / SERVER / filename
@@ -239,7 +290,18 @@ def apply(source: Path) -> None:
         raise ValueError(f"{target}: refusing to overwrite an existing component")
     planned[target] = overlay
 
+    for filename, relative in (
+        ("SettingsWorkspaceBranding.tsx", FRONT / "pages/settings/general"),
+        ("JffMobileNavigation.tsx", FRONT / "modules/navigation/components"),
+    ):
+        target = source / relative / filename
+        overlay = (ROOT / "branding/frontend" / filename).read_text(encoding="utf-8")
+        if target.exists() and target.read_text(encoding="utf-8") != overlay:
+            raise ValueError(f"{target}: refusing to overwrite an existing component")
+        planned[target] = overlay
+
     for path, content in planned.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
 
