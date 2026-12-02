@@ -24,7 +24,7 @@ python3 "$root/scripts/apply_branding.py" "$source_dir"
 git -C "$source_dir" diff --check
 
 base="twentycrm/twenty:$version"
-docker pull "$base"
+docker pull --platform linux/amd64 "$base"
 base_digest="$(docker image inspect "$base" --format '{{index .RepoDigests 0}}')"
 [[ "$base_digest" == twentycrm/twenty@sha256:* ]]
 
@@ -41,6 +41,9 @@ dockerfile="$source_dir/Dockerfile.jff-branding"
 } > "$dockerfile"
 
 DOCKER_BUILDKIT=1 docker build \
+  --platform linux/amd64 \
+  --provenance=false \
+  --sbom=false \
   --target jff-branded \
   --build-arg "TWENTY_BASE_IMAGE=$base_digest" \
   --build-arg "TWENTY_UPSTREAM_VERSION=$version" \
@@ -51,6 +54,7 @@ DOCKER_BUILDKIT=1 docker build \
   "$source_dir"
 
 # Check the actual image, not just the patched source.
+test "$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')" = "linux/amd64"
 test "$(docker image inspect "$image" --format '{{.Config.User}}')" = "1000"
 test "$(docker image inspect "$image" --format '{{json .Config.Entrypoint}}')" = '["/app/entrypoint.sh"]'
 test "$(docker image inspect "$image" --format '{{.Config.WorkingDir}}')" = "/app/packages/twenty-server"

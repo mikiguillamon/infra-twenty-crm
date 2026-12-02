@@ -16,6 +16,20 @@ button resets the current sign-in step; it does not redirect to the global domai
   introduced by this overlay. Existing entrypoint and storage settings remain
   unchanged.
 
+## Registry publication
+
+The production target is linux/amd64. The build uses a single image manifest,
+without BuildKit's automatic provenance/SBOM index, because GHCR rejected the
+previous manifest upload after accepting its layers. The workflow retries the
+push and verifies the remote tag and digest before declaring success. The exact
+upstream commit and branding revision remain recorded in the image labels.
+
+If GHCR still returns `denied`, inspect the package's Settings / Manage Actions
+access and grant this repository write access. The workflow already declares
+`packages: write` and uses the repository's `GITHUB_TOKEN`. Public repository
+visibility does not automatically make its GHCR package public. Do not retry a
+production deployment until the tag has been published and Coolify can pull it.
+
 ## Production activation
 
 1. Merge only after the PR build succeeds. The main-branch workflow publishes the
