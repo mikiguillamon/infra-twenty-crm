@@ -2,7 +2,7 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useState, type CSSProperties } from 'react';
 import { NavigationMenuItemType } from 'twenty-shared/types';
-import { isSafeInternalPath, isValidUrl } from 'twenty-shared/utils';
+import { isSafeInternalPath } from 'twenty-shared/utils';
 import { getIconTileColorShades } from 'twenty-ui/components/data-display';
 import { useIcons, IconChevronLeft } from 'twenty-ui/icon';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -118,6 +118,12 @@ const TextButton = styled.button`
   text-align: left;
   &:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 `;
+const isWebLink = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password;
+  } catch { return false; }
+};
 const splitItems = (items: NavigationMenuItem[]) => {
   const folderChildrenById = new Map<string, NavigationMenuItem[]>();
   for (const item of items) {
@@ -157,7 +163,7 @@ export const JffMobileNavigation = ({config, preview = false}: {config: Workspac
       const tileStyle = {'--jff-tile-background': shades.backgroundColor, '--jff-tile-border': shades.borderColor} as CSSProperties;
       const label = getNavigationMenuItemLabel(item, objects, views);
       const computedLink = isFolder ? '' : getNavigationMenuItemComputedLink({item, objectMetadataItems: objects, views, lastVisitedViewPerObjectMetadataItem});
-      const validLink = !isFolder && (isSafeInternalPath(computedLink) || isValidUrl(computedLink));
+      const validLink = !isFolder && (isSafeInternalPath(computedLink) || isWebLink(computedLink));
       return <Tile key={item.id} type="button" data-style={config.mobileCardStyle} data-preview={preview ? 'true' : undefined}
         style={tileStyle} disabled={!isFolder && !validLink}
         onClick={() => {
