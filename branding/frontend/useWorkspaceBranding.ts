@@ -3,6 +3,7 @@ import {
   DEFAULT_WORKSPACE_BRANDING,
   normalizeBrandingHostname,
   resolveWorkspaceBranding,
+  parseBrandingDocument,
   type WorkspaceBrandingConfig,
 } from '@/auth/sign-in-up/components/WorkspaceBrandingConfig';
 
@@ -52,10 +53,12 @@ const readConfig = async (path: string, signal: AbortSignal): Promise<unknown> =
 
 // Twenty must have already resolved the workspace. A missing, invalid,
 // unavailable or slow branding file must never block the native login.
-export const useWorkspaceBranding = (enabled: boolean): WorkspaceBrandingConfig => {
+export const useWorkspaceBranding = (enabled: boolean, workspaceId?: string): WorkspaceBrandingConfig => {
   const hostname = normalizeBrandingHostname(window.location.hostname);
+  const id = workspaceId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId) ? workspaceId.toLowerCase() : null;
   const [resolved, setResolved] = useState<{
     hostname: string;
+    id: string | null;
     config: WorkspaceBrandingConfig;
   } | null>(null);
 
@@ -67,17 +70,18 @@ export const useWorkspaceBranding = (enabled: boolean): WorkspaceBrandingConfig 
     void Promise.all([
       readConfig(CONFIG_ROOT + '/defaults.json', controller.signal),
       readConfig(CONFIG_ROOT + '/workspaces/' + hostname + '.json', controller.signal),
-    ]).then(([defaults, workspace]) => {
-      if (current) setResolved({ hostname, config: resolveWorkspaceBranding(defaults, workspace) });
+      id ? readConfig('/jff-branding-managed/' + id + '.json', controller.signal) : Promise.resolve(null),
+    ]).then(([defaults, workspace, managed]) => {
+      if (current) setResolved({ hostname, id, config: resolveWorkspaceBranding(defaults, parseBrandingDocument(managed) !== null ? managed : workspace) });
     }).finally(() => window.clearTimeout(timer));
     return () => {
       current = false;
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [enabled, hostname]);
+  }, [enabled, hostname, id]);
 
-  return enabled && resolved?.hostname === hostname
+  return enabled && resolved?.hostname === hostname && resolved?.id === id
     ? resolved.config
     : DEFAULT_WORKSPACE_BRANDING;
 };
