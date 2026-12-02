@@ -16,10 +16,10 @@ import { JffMobileNavigation } from '@/navigation/components/JffMobileNavigation
 import { themeCssVariables } from 'twenty-ui/theme';
 
 const GET = gql`query JffWorkspaceBranding { getWorkspaceBranding }`;
-const SAVE = gql`mutation JffSaveBranding($document: String!, $png: String) {
-  updateWorkspaceBranding(document: $document, png: $png)
+const SAVE = gql`mutation JffSaveBranding($workspaceId: String!, $document: String!, $png: String) {
+  updateWorkspaceBranding(workspaceId: $workspaceId, document: $document, png: $png)
 }`;
-const RESET = gql`mutation JffResetBranding { resetWorkspaceBranding }`;
+const RESET = gql`mutation JffResetBranding($workspaceId: String!) { resetWorkspaceBranding(workspaceId: $workspaceId) }`;
 
 const FormGrid = styled.div`
   display: grid;
@@ -182,10 +182,10 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
     inFlight.current = true; setBusy(true); setError(''); setMessage('');
     try {
       const response = reset
-        ? await client.mutate<{resetWorkspaceBranding: string}>({mutation: RESET})
+        ? await client.mutate<{resetWorkspaceBranding: string}>({mutation: RESET, variables: {workspaceId}})
         : await client.mutate<{updateWorkspaceBranding: string}>({
             mutation: SAVE,
-            variables: {document: JSON.stringify({schemaVersion: 1, ...draft}), png},
+            variables: {workspaceId, document: JSON.stringify({schemaVersion: 1, ...draft}), png},
           });
       const data = response.data as {resetWorkspaceBranding?: string; updateWorkspaceBranding?: string} | undefined;
       const raw = reset ? data?.resetWorkspaceBranding : data?.updateWorkspaceBranding;
