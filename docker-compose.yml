@@ -39,7 +39,7 @@ x-log-options: &log-options
 
 services:
   twenty-web:
-    image: twentycrm/twenty:${TWENTY_IMAGE_TAG:?Pin the validated Twenty version}
+    image: ${TWENTY_WEB_IMAGE_REPOSITORY:-twentycrm/twenty}:${TWENTY_IMAGE_TAG:?Pin the validated Twenty version}${TWENTY_WEB_IMAGE_TAG_SUFFIX:-}
     entrypoint:
       - /bin/sh
       - -ec

@@ -1,0 +1,59 @@
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+MODULE = Path(__file__).resolve().parents[1] / "scripts/apply_branding.py"
+spec = importlib.util.spec_from_file_location("apply_branding", MODULE)
+branding = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(branding)
+
+
+class BrandingOverlayTests(unittest.TestCase):
+    def fixture(self, root):
+        for relative, changes in branding.REPLACEMENTS.items():
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(old for old, _ in changes), encoding="utf-8")
+
+    def test_overlay_is_scoped_and_idempotent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            branding.apply(root)
+            content = (root / branding.CONTENT).read_text()
+            page = (root / branding.PAGE).read_text()
+            self.assertIn("isWorkspaceScope ? (", content)
+            self.assertIn("<WorkspaceLoginLogo", content)
+            self.assertIn("<Logo", content)
+            self.assertIn("isOnAWorkspace && !isGlobalScope", page)
+            before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+            branding.apply(root)
+            self.assertEqual(before, {p: p.read_bytes() for p in before})
+
+    def test_incompatible_source_does_not_modify_other_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            content = root / branding.CONTENT
+            original = content.read_bytes()
+            (root / branding.PAGE).write_text("upstream changed")
+            with self.assertRaises(ValueError):
+                branding.apply(root)
+            self.assertEqual(content.read_bytes(), original)
+            self.assertFalse((root / branding.COMPONENT).exists())
+
+    def test_refuses_to_overwrite_unrelated_component(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            (root / branding.COMPONENT).write_text("existing upstream component")
+            with self.assertRaises(ValueError):
+                branding.apply(root)
+            self.assertEqual(
+                (root / branding.COMPONENT).read_text(), "existing upstream component"
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
