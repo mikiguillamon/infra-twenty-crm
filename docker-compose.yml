@@ -82,6 +82,8 @@ services:
       DISABLE_CRON_JOBS_REGISTRATION: "false"
     volumes:
       - twenty-files:/app/packages/twenty-server/.local-storage
+      # Public branding documents only; the web service must not write them.
+      - twenty-branding-public:/app/packages/twenty-server/dist/front/jff-branding:ro
     depends_on:
       twenty-redis:
         condition: service_healthy
@@ -142,3 +144,4 @@ networks:
 volumes:
   twenty-files:
   redis-data:
+  twenty-branding-public:

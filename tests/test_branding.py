@@ -23,7 +23,11 @@ class BrandingOverlayTests(unittest.TestCase):
             branding.apply(root)
             content = (root / branding.CONTENT).read_text()
             page = (root / branding.PAGE).read_text()
-            self.assertIn("isWorkspaceScope ? (", content)
+            self.assertIn("useBranding ? (", content)
+            self.assertIn("<WorkspaceLoginFrame", content)
+            self.assertIn("!isInvitation", content)
+            for filename in branding.OVERLAYS:
+                self.assertTrue((root / branding.COMPONENT.parent / filename).exists())
             self.assertIn("<WorkspaceLoginLogo", content)
             self.assertIn("<Logo", content)
             self.assertIn("isOnAWorkspace && !isGlobalScope", page)

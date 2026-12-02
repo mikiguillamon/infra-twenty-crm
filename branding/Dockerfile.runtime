@@ -8,6 +8,8 @@ ARG BRANDING_REVISION
 USER root
 RUN rm -rf /app/packages/twenty-server/dist/front
 COPY --chown=1000:1000 --from=twenty-front-build /app/packages/twenty-front/build/ /app/packages/twenty-server/dist/front/
+RUN mkdir -p /app/packages/twenty-server/dist/front/jff-branding
+COPY --chown=0:0 jff-branding-tools/ /opt/jff-branding/
 USER 1000
 
 LABEL org.opencontainers.image.source="https://github.com/mikiguillamon/infra-twenty-crm" \

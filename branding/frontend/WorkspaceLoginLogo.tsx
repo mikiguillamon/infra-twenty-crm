@@ -9,6 +9,8 @@ type WorkspaceLoginLogoProps = {
   logo?: string | null;
   name?: string | null;
   onClick: () => void;
+  width?: number;
+  height?: number;
 };
 
 const StyledSlot = styled.div`
@@ -56,9 +58,9 @@ const StyledInitials = styled.span`
   display: flex;
   font-size: 30px;
   font-weight: 600;
-  height: 80px;
+  height: min(80px, 100%);
   justify-content: center;
-  width: 80px;
+  width: min(80px, 100%);
 `;
 
 // Use Twenty's already-public, domain-resolved workspace data. No additional
@@ -67,6 +69,8 @@ export const WorkspaceLoginLogo = ({
   logo,
   name,
   onClick,
+  width = 180,
+  height = 96,
 }: WorkspaceLoginLogoProps) => {
   const { t } = useLingui();
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -88,7 +92,7 @@ export const WorkspaceLoginLogo = ({
   const hasImage = src !== null && src !== failedSrc;
 
   return (
-    <StyledSlot data-jff-workspace-logo="true">
+    <StyledSlot data-jff-workspace-logo="true" style={{ width, height }}>
       {hasImage || initials ? (
         <StyledButton
           type="button"

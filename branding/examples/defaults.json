@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "layout": "minimal",
+  "theme": "system",
+  "logoWidth": 180,
+  "logoHeight": 96,
+  "showWorkspaceLogo": true
+}

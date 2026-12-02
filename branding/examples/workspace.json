@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "layout": "split",
+  "theme": "light",
+  "accentColor": "#16865f",
+  "title": "Bienvenido a tu espacio de trabajo",
+  "subtitle": "Introduce tu correo electrónico para acceder.",
+  "panelTitle": "Tu espacio de trabajo",
+  "panelSubtitle": "Consulta la información de tu equipo.",
+  "logoWidth": 220,
+  "logoHeight": 108
+}

@@ -1,85 +1,132 @@
-# Twenty Branding — deployment and rollback
+# Twenty Branding — deployment, runtime configuration and rollback
 
-This overlay changes only the presentation of the standard sign-in page. It uses
-the workspace's existing public name and logo resolved by Twenty, including custom
-domains. It reserves a 180 × 96 px area, preserves aspect ratio, uses initials if
-the logo is missing/broken, and does not display the Twenty logo while a workspace
-is loading. Global login retains the upstream logo and flow. The workspace logo
-button resets the current sign-in step; it does not redirect to the global domain.
+Twenty Branding is a frontend-only overlay on the exact official Twenty
+release in `branding/upstream.json`. The backend, workers, database, auth forms
+and authentication providers remain upstream.
 
-## Release 1
+## Release 2 (v2.50.0-branding.2)
 
-- Upstream source: Twenty v2.50.0, commit in `branding/upstream.json`.
-- Official image: twentycrm/twenty:v2.50.0 (digest resolved at build).
-- Derived image: ghcr.io/mikiguillamon/twenty-branded:v2.50.0-branding.1.
-- The worker remains on the official image. No database or backend changes are
-  introduced by this overlay. Existing entrypoint and storage settings remain
-  unchanged.
+The workspace login keeps the automatic large logo and initials fallback
+introduced in branding.1, and gains four responsive layouts, scoped light/dark
+appearance, configurable logo dimensions, welcome copy and a branded primary
+submit button. Global login and the native authentication form are preserved.
+Invitation and 2FA titles remain native. Recovery and other dedicated auth pages
+are not themed in this release.
 
-## Registry publication
-
-The production target is linux/amd64. The build uses a single image manifest,
-without BuildKit's automatic provenance/SBOM index, because GHCR rejected the
-previous manifest upload after accepting its layers. The workflow retries the
-push and verifies the remote tag and digest before declaring success. The exact
-upstream commit and branding revision remain recorded in the image labels.
-
-If GHCR still returns `denied`, inspect the package's Settings / Manage Actions
-access and grant this repository write access. The workflow already declares
-`packages: write` and uses the repository's `GITHUB_TOKEN`. Public repository
-visibility does not automatically make its GHCR package public. Do not retry a
-production deployment until the tag has been published and Coolify can pull it.
+The runtime JSON engine deliberately accepts only a small, versioned schema.
+There is no custom HTML, JavaScript, CSS, external image URL, authentication
+override or unauthenticated write endpoint. The login never waits for branding;
+missing, invalid or slow documents fall back to the previous level.
 
 ## Production activation
 
-1. Merge only after the PR build succeeds. The main-branch workflow publishes the
-   image; check the successful run and record the pushed digest. If GHCR is private,
-   configure Coolify registry access with a read-only token, or make the package
-   public if appropriate. Never place tokens in Git.
-2. Confirm production currently uses v2.50.0 and take a verified backup before
-   redeployment. Do not combine this activation with a Twenty version upgrade.
-3. In the production Coolify application's environment, set:
+1. Merge only after the PR build succeeds. Keep the existing Coolify
+   `TWENTY_WEB_IMAGE_TAG_SUFFIX=-branding.1` until the main workflow has
+   successfully published and verified `v2.50.0-branding.2`. A Git webhook may
+   deploy the Compose change early, but the currently published image remains
+   selected until the operator changes the suffix.
+2. Confirm the GHCR package is accessible to Coolify and verify a current
+   database backup. Do not combine with an upstream version upgrade.
+3. Set only `TWENTY_WEB_IMAGE_TAG_SUFFIX=-branding.2` after publication and
+   redeploy. Keep `TWENTY_IMAGE_TAG=v2.50.0` and
+   `TWENTY_WEB_IMAGE_REPOSITORY=ghcr.io/mikiguillamon/twenty-branded`.
+4. Verify the healthy web container, workspace/global login, password flow,
+   invitation, SSO/2FA if enabled, responsive layout, worker and Omnichannel.
+   Image CI does not replace these functional checks.
 
-       TWENTY_IMAGE_TAG=v2.50.0
-       TWENTY_WEB_IMAGE_REPOSITORY=ghcr.io/mikiguillamon/twenty-branded
-       TWENTY_WEB_IMAGE_TAG_SUFFIX=-branding.1
+The new volume is mounted read-only in the web service at
+`/app/packages/twenty-server/dist/front/jff-branding`. It persists across image
+replacements and is not mounted in the worker.
 
-   The first variable should already be set. Only the web image changes.
-   Deploy after confirming the resolved Compose image matches the published tag.
-4. Verify the web health check, global login, workspace login for at least two
-   distinct custom domains (with and without a logo), email/password,
-   password reset, invitation links, SSO and 2FA where enabled, mobile layout,
-   logged-in CRM, worker, marketplace and Omnichannel. A successful image build
-   does not certify these production flows. Revert on any regression.
+## Runtime configuration (no rebuild or redeploy)
+
+The login reads `/jff-branding/defaults.json` and
+`/jff-branding/workspaces/<exact-hostname>.json` from its own origin after
+Twenty has resolved the workspace. The configuration is merged in order:
+built-in defaults, instance defaults, exact hostname override. Omitted
+fields inherit; a supported explicit null clears an inherited value.
+All files must have `"schemaVersion": 1`. See `branding/examples/`.
+
+These files and any assets are intentionally public static resources. An
+operator able to discover a filename can read it from any workspace host:
+**never put secrets, private data, customer records, unpublished drafts, or
+authentication settings in this volume**. Exact hostname selection controls
+appearance, not access control. The next administrative release must enforce
+workspace authorization for writes and keep private drafts outside this volume.
+
+Supported options:
+
+| Field | Values |
+| --- | --- |
+| enabled | boolean (false restores native workspace logo/layout) |
+| layout | minimal, split, cover, corporate |
+| theme | system, light, dark |
+| logoWidth | integer 96–320 px |
+| logoHeight | integer 48–160 px |
+| showWorkspaceLogo | boolean |
+| accentColor | #RRGGBB or null |
+| title, panelTitle | text up to 100 characters or null |
+| subtitle, panelSubtitle | text up to 300 characters or null |
+| backgroundImage | /jff-branding/assets/<safe raster filename> or null |
+
+Background images can use operator-provisioned PNG, JPEG, WebP or AVIF assets
+in the public volume. No SVG, remote URL or path traversal is accepted by the
+configuration parser. The asset-upload interface is not part of this release.
+The accent affects the decorative panel and the native neutral solid credential
+submit button, not unrelated CRM UI. The button foreground is calculated for
+contrast. Theme is scoped to the login frame, not applied to the root document.
+
+To publish a validated JSON file as a trusted server administrator, first get
+the actual Docker volume name from the deployed web container:
+
+```bash
+# Replace CONTAINER with the current production twenty-web container name.
+CONTAINER=twenty-web-REPLACE_ME
+VOLUME="$(docker inspect "$CONTAINER" --format '{{range .Mounts}}{{if eq .Destination "/app/packages/twenty-server/dist/front/jff-branding"}}{{.Name}}{{end}}{{end}}')"
+test -n "$VOLUME"
+
+IMAGE=ghcr.io/mikiguillamon/twenty-branded:v2.50.0-branding.2
+docker run --rm -i --network none --read-only --user 0:0 \
+  --mount "type=volume,source=$VOLUME,target=/config" \
+  --entrypoint node "$IMAGE" --experimental-strip-types \
+  /opt/jff-branding/publish-config.mjs egora-lagarriga.captia.io \
+  < /path/to/validated-workspace.json
+```
+
+Use `defaults` instead of the domain to publish instance defaults.
+To remove a document, add `--remove` after its scope and omit the input
+redirect. The publisher rejects malformed documents and uses an atomic
+rename. Reload the login to see the new configuration. Configure any CDN
+to bypass caching for `/jff-branding/*.json` and its subpaths; the client
+uses fetch cache=no-store. Do not expose the publisher over HTTP.
 
 ## Rollback
 
-Remove both TWENTY_WEB_IMAGE_REPOSITORY and TWENTY_WEB_IMAGE_TAG_SUFFIX
-from the production application's environment and redeploy. The web service
-returns to the official v2.50.0 image without reverting data or changing the
-worker. If the Compose change itself needs rollback, redeploy the previous
-infrastructure commit. Avoid downgrading the database across upstream releases.
+To roll back the dynamic release, select `-branding.1` again and redeploy.
+To return to the official image, remove both `TWENTY_WEB_IMAGE_REPOSITORY`
+and `TWENTY_WEB_IMAGE_TAG_SUFFIX` from the production environment and
+redeploy. Keep the upstream version and data volumes unchanged.
+The public branding volume may be backed up separately; it must never be
+used for private data. No schema migration is introduced here.
 
-## Upgrading Twenty
+## Registry publication and upgrading
 
-Update upstreamVersion, upstreamCommit and brandingRevision in the lock file
-after reviewing the new official release. Use the exact release commit, not main
-or latest. The overlay aborts if its source anchors no longer match. The CI
-builds the official frontend stage and replaces only the static frontend of the
-matching official image. Keep the web and worker version synchronized. Wait
-for a validated published image before changing the version and suffix in
-Coolify. Use a new branding revision for each change; do not overwrite deployed
-release tags. Record the image digest for operational audit.
+The production target is linux/amd64. CI uses a single image manifest,
+without BuildKit's automatic provenance/SBOM index, because GHCR rejected
+the earlier manifest after accepting its layers. The workflow retries the
+push and verifies the remote tag/digest before declaring success. The
+upstream commit and branding revision remain recorded in image labels.
 
-## Scope and next steps
+If GHCR returns denied, inspect the package Settings / Manage Actions
+access and grant this repository write access. Public repository visibility
+does not automatically make a GHCR package public. Do not deploy until the
+tag has been published and Coolify can pull it.
 
-The first release is intentionally limited to workspace logos on standard
-sign-in. It is not a full authentication or CRM theme engine. Password reset
-and invitation-specific layouts, per-workspace colors, assets, templates,
-favicons and a visual editor are separate work. The upstream authentication
-state, form logic and providers are not replaced.
+Update the exact upstream version, commit and branding revision in the
+lock file for each new release. The overlay aborts if its source anchors
+no longer match. Keep web and worker upstream versions synchronized.
+Use a new branding revision for each change and record the published digest.
 
 The modified frontend is covered by Twenty's AGPLv3 terms. Keep the exact
 upstream source reference, overlay, build instructions and applicable notices
-available to network users as required; verify any additional distribution or
-trademark obligations before offering the branded instance to clients.
+available to network users as required.

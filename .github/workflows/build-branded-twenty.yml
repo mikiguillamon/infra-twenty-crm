@@ -7,6 +7,7 @@ on:
       - 'scripts/apply_branding.py'
       - 'scripts/build_branded_image.sh'
       - 'tests/test_branding.py'
+      - 'tests/test_branding_config.mjs'
       - 'docker-compose.yml'
       - '.github/workflows/build-branded-twenty.yml'
   push:
@@ -16,6 +17,7 @@ on:
       - 'scripts/apply_branding.py'
       - 'scripts/build_branded_image.sh'
       - 'tests/test_branding.py'
+      - 'tests/test_branding_config.mjs'
       - '.github/workflows/build-branded-twenty.yml'
   workflow_dispatch:
 
@@ -58,12 +60,14 @@ jobs:
           PY
 
       - name: Test overlay and Compose selection
+        env:
+          IMAGE_TAG: ${{ steps.lock.outputs.tag }}
         shell: bash
         run: |
           python3 -m unittest discover -s tests -p 'test_branding.py' -v
-          export TWENTY_IMAGE_TAG=v2.50.0
+          export TWENTY_IMAGE_TAG="${IMAGE_TAG%-branding.*}"
           export TWENTY_WEB_IMAGE_REPOSITORY=ghcr.io/mikiguillamon/twenty-branded
-          export TWENTY_WEB_IMAGE_TAG_SUFFIX=-branding.1
+          export TWENTY_WEB_IMAGE_TAG_SUFFIX="${IMAGE_TAG#"$TWENTY_IMAGE_TAG"}"
           export SERVER_URL=https://example.invalid
           export PG_DATABASE_URL=postgres://test:test@db/test
           export REDIS_URL=redis://twenty-redis:6379
@@ -78,11 +82,12 @@ jobs:
           export EMAIL_SMTP_PASSWORD=test
           # Resolve only non-secret Compose image references.
           docker compose --env-file .env.example config --images | tee /tmp/branding-images
-          grep -Fx 'ghcr.io/mikiguillamon/twenty-branded:v2.50.0-branding.1' /tmp/branding-images
-          grep -Fx 'twentycrm/twenty:v2.50.0' /tmp/branding-images
+          grep -Fx "ghcr.io/mikiguillamon/twenty-branded:$IMAGE_TAG" /tmp/branding-images
+          grep -Fx "twentycrm/twenty:$TWENTY_IMAGE_TAG" /tmp/branding-images
           unset TWENTY_WEB_IMAGE_REPOSITORY TWENTY_WEB_IMAGE_TAG_SUFFIX
           docker compose --env-file .env.example config --images | tee /tmp/stock-images
           if grep -F 'ghcr.io/mikiguillamon/twenty-branded' /tmp/stock-images; then exit 1; fi
+          docker compose --env-file .env.example config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); mounts=c["services"]["twenty-web"]["volumes"]; assert any(m.get("source")=="twenty-branding-public" and m.get("target")=="/app/packages/twenty-server/dist/front/jff-branding" and m.get("read_only") is True for m in mounts); assert all(m.get("source")!="twenty-branding-public" for m in c["services"]["twenty-worker"]["volumes"])'
 
       - name: Checkout exact upstream source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
