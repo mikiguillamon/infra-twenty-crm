@@ -41,7 +41,8 @@ const isColor = (value: unknown): value is string =>
 
 const isAsset = (value: unknown): value is string =>
   typeof value === 'string' &&
-  /^\/jff-branding\/assets\/[a-z0-9][a-z0-9_-]{0,100}\.(?:png|jpe?g|webp|avif)$/i.test(value);
+  (/^\/jff-branding\/assets\/[a-z0-9][a-z0-9_-]{0,100}\.(?:png|jpe?g|webp|avif)$/i.test(value) ||
+   /^\/jff-branding-managed\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[0-9a-f]{64}\.png$/.test(value));
 
 const isText = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.trim().length > 0 &&
