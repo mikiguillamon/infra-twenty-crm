@@ -1,0 +1,133 @@
+export type WorkspaceBrandingConfig = {
+  enabled: boolean;
+  layout: 'minimal' | 'split' | 'cover' | 'corporate';
+  theme: 'system' | 'light' | 'dark';
+  logoWidth: number;
+  logoHeight: number;
+  showWorkspaceLogo: boolean;
+  accentColor: string | null;
+  title: string | null;
+  subtitle: string | null;
+  panelTitle: string | null;
+  panelSubtitle: string | null;
+  backgroundImage: string | null;
+};
+
+export const DEFAULT_WORKSPACE_BRANDING: Readonly<WorkspaceBrandingConfig> = Object.freeze({
+  enabled: true,
+  layout: 'minimal',
+  theme: 'system',
+  logoWidth: 180,
+  logoHeight: 96,
+  showWorkspaceLogo: true,
+  accentColor: null,
+  title: null,
+  subtitle: null,
+  panelTitle: null,
+  panelSubtitle: null,
+  backgroundImage: null,
+});
+
+export const normalizeBrandingHostname = (value: string): string | null => {
+  const hostname = value.toLowerCase();
+  if (hostname.length === 0 || hostname.length > 253) return null;
+  return hostname.split('.').every((part) =>
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(part),
+  ) ? hostname : null;
+};
+
+const isColor = (value: unknown): value is string =>
+  typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+const isAsset = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^\/jff-branding\/assets\/[a-z0-9][a-z0-9_-]{0,100}\.(?:png|jpe?g|webp|avif)$/i.test(value);
+
+const isText = (value: unknown, limit: number): value is string =>
+  typeof value === 'string' && value.trim().length > 0 &&
+  value.length <= limit && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value);
+
+const isBoundedInteger = (value: unknown, low: number, high: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= low && value <= high;
+
+// Documents are public, declarative, versioned and fail closed as a whole.
+// No arbitrary style rules, URLs, markup, scripts or object merging.
+export const parseBrandingDocument = (input: unknown): Partial<WorkspaceBrandingConfig> | null => {
+  if (input === null || typeof input !== 'object' || Array.isArray(input)) return null;
+  const source = input as Record<string, unknown>;
+  if (!Object.hasOwn(source, 'schemaVersion') || source.schemaVersion !== 1) return null;
+
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(source)) {
+    switch (key) {
+      case 'schemaVersion':
+        continue;
+      case 'enabled':
+      case 'showWorkspaceLogo':
+        if (typeof value !== 'boolean') return null;
+        break;
+      case 'layout':
+        if (value !== 'minimal' && value !== 'split' && value !== 'cover' && value !== 'corporate') return null;
+        break;
+      case 'theme':
+        if (value !== 'system' && value !== 'light' && value !== 'dark') return null;
+        break;
+      case 'logoWidth':
+        if (!isBoundedInteger(value, 96, 320)) return null;
+        break;
+      case 'logoHeight':
+        if (!isBoundedInteger(value, 48, 160)) return null;
+        break;
+      case 'accentColor':
+        if (value !== null && !isColor(value)) return null;
+        break;
+      case 'backgroundImage':
+        if (value !== null && !isAsset(value)) return null;
+        break;
+      case 'title':
+      case 'panelTitle':
+        if (value !== null && !isText(value, 100)) return null;
+        break;
+      case 'subtitle':
+      case 'panelSubtitle':
+        if (value !== null && !isText(value, 300)) return null;
+        break;
+      default:
+        return null;
+    }
+    result[key] = typeof value === 'string' ? value.trim() : value;
+  }
+  return result as Partial<WorkspaceBrandingConfig>;
+};
+
+export const resolveWorkspaceBranding = (
+  defaults: unknown,
+  workspace: unknown,
+): WorkspaceBrandingConfig => ({
+  ...DEFAULT_WORKSPACE_BRANDING,
+  ...(parseBrandingDocument(defaults) ?? {}),
+  ...(parseBrandingDocument(workspace) ?? {}),
+});
+
+// Select black or white using WCAG relative luminance, with at least 4.5:1
+// contrast for the chosen foreground on any valid opaque sRGB hex colour.
+export const brandingForeground = (hex: string): '#000000' | '#ffffff' => {
+  if (!isColor(hex)) return '#ffffff';
+  const rgb = [1, 3, 5].map((i) => {
+    const channel = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  return (luminance + 0.05) / 0.05 >= 1.05 / (luminance + 0.05)
+    ? '#000000' : '#ffffff';
+};
+
+export const brandingHover = (hex: string): string => {
+  if (!isColor(hex)) return '#202020';
+  const target = brandingForeground(hex) === '#ffffff' ? 0 : 255;
+  const channels = [1, 3, 5].map((i) =>
+    Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.88 + target * 0.12)
+      .toString(16).padStart(2, '0'),
+  );
+  return '#' + channels.join('');
+};

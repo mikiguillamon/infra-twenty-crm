@@ -28,6 +28,13 @@ docker pull --platform linux/amd64 "$base"
 base_digest="$(docker image inspect "$base" --format '{{index .RepoDigests 0}}')"
 [[ "$base_digest" == twentycrm/twenty@sha256:* ]]
 
+# Use the official image Node runtime to test the same parser shipped to browsers.
+docker run --rm --network none --mount "type=bind,source=$root,target=/jff-src,readonly" \
+  --entrypoint node "$base_digest" --experimental-strip-types --test /jff-src/tests/test_branding_config.mjs
+
+mkdir -p "$source_dir/jff-branding-tools"
+cp "$root/branding/frontend/WorkspaceBrandingConfig.ts" "$root/branding/runtime/publish-config.mjs" "$source_dir/jff-branding-tools/"
+
 upstream_dockerfile="$source_dir/packages/twenty-docker/twenty/Dockerfile"
 grep -q '^FROM front-deps AS twenty-front-build$' "$upstream_dockerfile"
 dockerfile="$source_dir/Dockerfile.jff-branding"
@@ -62,23 +69,32 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   front=/app/packages/twenty-server/dist/front
   test -s "$front/index.html"
   test -x /app/entrypoint.sh
+  test -d "$front/jff-branding"
+  test -f /opt/jff-branding/publish-config.mjs
+  test -f /opt/jff-branding/WorkspaceBrandingConfig.ts
   node -e "
     const fs = require(\"node:fs\");
     const path = require(\"node:path\");
-    function containsMarker(dir) {
+    const markers = new Set([\"data-jff-workspace-logo\", \"data-jff-branding-frame\", \"/jff-branding\"]);
+    function checkMarkers(dir) {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const file = path.join(dir, entry.name);
-        if (entry.isDirectory() && containsMarker(file)) return true;
-        if (entry.isFile() && entry.name.endsWith(\".js\") &&
-            fs.readFileSync(file, \"utf8\").includes(\"data-jff-workspace-logo\")) {
-          console.log(\"Branding marker verified:\", file);
-          return true;
+        if (entry.isDirectory()) checkMarkers(file);
+        if (entry.isFile() && entry.name.endsWith(\".js\")) {
+          const content = fs.readFileSync(file, \"utf8\");
+          for (const marker of markers) {
+            if (content.includes(marker)) {
+              console.log(\"Branding marker verified:\", marker, file);
+              markers.delete(marker);
+            }
+          }
         }
+        if (markers.size === 0) return;
       }
-      return false;
     }
-    if (!containsMarker(process.argv[1])) {
-      console.error(\"Branding marker missing from compiled JavaScript\");
+    checkMarkers(process.argv[1]);
+    if (markers.size) {
+      console.error(\"Branding markers missing from compiled JavaScript:\", [...markers]);
       process.exit(1);
     }
   " "$front"
