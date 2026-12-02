@@ -1,0 +1,17 @@
+# Appended to the exact upstream Dockerfile by scripts/build_branded_image.sh.
+FROM ${TWENTY_BASE_IMAGE} AS jff-branded
+ARG TWENTY_UPSTREAM_VERSION
+ARG TWENTY_UPSTREAM_COMMIT
+ARG BRANDING_REVISION
+
+# Do not leave stale chunks from the original build.
+USER root
+RUN rm -rf /app/packages/twenty-server/dist/front
+COPY --chown=1000:1000 --from=twenty-front-build /app/packages/twenty-front/build/ /app/packages/twenty-server/dist/front/
+USER 1000
+
+LABEL org.opencontainers.image.source="https://github.com/mikiguillamon/infra-twenty-crm" \
+      org.opencontainers.image.description="Twenty official backend with JFF workspace login branding" \
+      io.jff.twenty.upstream.version="${TWENTY_UPSTREAM_VERSION}" \
+      io.jff.twenty.upstream.commit="${TWENTY_UPSTREAM_COMMIT}" \
+      io.jff.twenty.branding.revision="${BRANDING_REVISION}"
