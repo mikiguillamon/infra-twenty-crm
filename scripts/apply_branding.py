@@ -15,7 +15,21 @@ OVERLAYS = (
     "WorkspaceLoginFrame.tsx",
 )
 
+SERVER = Path("packages/twenty-server/src/engine/core-modules/workspace")
+RESOLVER = SERVER / "workspace.resolver.ts"
+
 REPLACEMENTS = {
+    RESOLVER: [
+        (
+            "import assert from 'assert';",
+            "import assert from 'assert';\n"
+            "import { WorkspaceBrandingStore } from './WorkspaceBrandingStore';",
+        ),
+        (
+            "export class WorkspaceResolver {\n",
+            "export class WorkspaceResolver {\n  private readonly jffBrandingStore = new WorkspaceBrandingStore('/app/packages/twenty-server/dist/front/jff-branding-managed');\n\n  @Query(() => String, { nullable: true })\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async getWorkspaceBranding(@AuthWorkspace() workspace: WorkspaceEntity) {\n    return await this.jffBrandingStore.read(workspace.id);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async updateWorkspaceBranding(\n    @AuthWorkspace() workspace: WorkspaceEntity,\n    @Args('document', { type: () => String }) document: string,\n  ) {\n    return await this.jffBrandingStore.write(workspace.id, document);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async resetWorkspaceBranding(@AuthWorkspace() workspace: WorkspaceEntity) {\n    return await this.jffBrandingStore.reset(workspace.id);\n  }\n\n",
+        ),
+    ],
     CONTENT: [
         (
             "import { Logo } from '@/auth/components/Logo';",
@@ -127,6 +141,16 @@ def apply(source: Path) -> None:
     for filename in OVERLAYS:
         overlay = (ROOT / "branding/frontend" / filename).read_text(encoding="utf-8")
         target = source / COMPONENT.parent / filename
+        if target.exists() and target.read_text(encoding="utf-8") != overlay:
+            raise ValueError(f"{target}: refusing to overwrite an existing component")
+        planned[target] = overlay
+
+    for folder, filename in (
+        ("backend", "WorkspaceBrandingStore.ts"),
+        ("frontend", "WorkspaceBrandingConfig.ts"),
+    ):
+        overlay = (ROOT / "branding" / folder / filename).read_text(encoding="utf-8")
+        target = source / SERVER / filename
         if target.exists() and target.read_text(encoding="utf-8") != overlay:
             raise ValueError(f"{target}: refusing to overwrite an existing component")
         planned[target] = overlay
