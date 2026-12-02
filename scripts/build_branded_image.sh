@@ -34,7 +34,7 @@ dockerfile="$source_dir/Dockerfile.jff-branding"
 # Keep the upstream frontend dependency/build stages intact. BuildKit skips
 # stages that are not dependencies of the selected target.
 {
-  printf 'ARG TWENTY_BASE_IMAGE\n'
+  printf 'ARG TWENTY_BASE_IMAGE=%s\n' "$base"
   cat "$upstream_dockerfile"
   printf '\n'
   cat "$root/branding/Dockerfile.runtime"
@@ -58,6 +58,25 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   front=/app/packages/twenty-server/dist/front
   test -s "$front/index.html"
   test -x /app/entrypoint.sh
-  grep -rl --include="*.js" "data-jff-workspace-logo" "$front" >/dev/null
+  node -e "
+    const fs = require(\"node:fs\");
+    const path = require(\"node:path\");
+    function containsMarker(dir) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory() && containsMarker(file)) return true;
+        if (entry.isFile() && entry.name.endsWith(\".js\") &&
+            fs.readFileSync(file, \"utf8\").includes(\"data-jff-workspace-logo\")) {
+          console.log(\"Branding marker verified:\", file);
+          return true;
+        }
+      }
+      return false;
+    }
+    if (!containsMarker(process.argv[1])) {
+      console.error(\"Branding marker missing from compiled JavaScript\");
+      process.exit(1);
+    }
+  " "$front"
 '
 echo "Validated $image based on $base_digest"
