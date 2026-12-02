@@ -114,8 +114,38 @@ jobs:
           IMAGE_TAG: ${{ steps.lock.outputs.tag }}
         shell: bash
         run: |
+          set -euo pipefail
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          image="ghcr.io/mikiguillamon/twenty-branded:$IMAGE_TAG"
-          docker push "$image"
-          docker logout ghcr.io
-          echo "Published $image" >> "$GITHUB_STEP_SUMMARY"
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          repository="ghcr.io/mikiguillamon/twenty-branded"
+          image="$repository:$IMAGE_TAG"
+
+          # Publish the executable image manifest only. BuildKit's default
+          # attestation index is not required for this single-platform image.
+          # Retry transient registry errors, without reporting a false success.
+          pushed=false
+          for attempt in 1 2 3; do
+            if docker push --platform linux/amd64 "$image" 2>&1 | tee /tmp/twenty-push.log; then
+              pushed=true
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep "$((attempt * 10))"; fi
+          done
+          test "$pushed" = true
+
+          digest="$(sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' /tmp/twenty-push.log | tail -n 1)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          remote_digest="$(docker buildx imagetools inspect "$image" | awk '$1 == "Digest:" && !seen { print $2; seen=1 }')"
+          test "$remote_digest" = "$digest"
+          docker buildx imagetools inspect --raw "$repository@$digest" > /tmp/twenty-remote-manifest.json
+          python3 - <<'PY'
+          import json
+          manifest = json.load(open("/tmp/twenty-remote-manifest.json"))
+          assert manifest["mediaType"] in (
+              "application/vnd.oci.image.manifest.v1+json",
+              "application/vnd.docker.distribution.manifest.v2+json",
+          ), manifest["mediaType"]
+          assert manifest["config"]["digest"].startswith("sha256:")
+          assert manifest["layers"]
+          PY
+          echo "Published and verified $image ($digest)" >> "$GITHUB_STEP_SUMMARY"
