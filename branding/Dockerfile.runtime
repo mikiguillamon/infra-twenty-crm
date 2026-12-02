@@ -6,6 +6,8 @@ ARG BRANDING_REVISION
 
 # Do not leave stale chunks from the original build.
 USER root
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/main.js /app/packages/twenty-server/dist/main.js
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/workspace/ /app/packages/twenty-server/dist/engine/core-modules/workspace/
 RUN rm -rf /app/packages/twenty-server/dist/front
 COPY --chown=1000:1000 --from=twenty-front-build /app/packages/twenty-front/build/ /app/packages/twenty-server/dist/front/
 RUN mkdir -p /app/packages/twenty-server/dist/front/jff-branding
@@ -13,7 +15,7 @@ COPY --chown=0:0 jff-branding-tools/ /opt/jff-branding/
 USER 1000
 
 LABEL org.opencontainers.image.source="https://github.com/mikiguillamon/infra-twenty-crm" \
-      org.opencontainers.image.description="Twenty official backend with JFF workspace login branding" \
+      org.opencontainers.image.description="Twenty pinned backend and frontend with JFF workspace branding and mobile navigation" \
       io.jff.twenty.upstream.version="${TWENTY_UPSTREAM_VERSION}" \
       io.jff.twenty.upstream.commit="${TWENTY_UPSTREAM_COMMIT}" \
       io.jff.twenty.branding.revision="${BRANDING_REVISION}"

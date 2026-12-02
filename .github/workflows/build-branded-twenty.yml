@@ -2,22 +2,25 @@ name: Build branded Twenty
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'branding/**'
       - 'scripts/apply_branding.py'
       - 'scripts/build_branded_image.sh'
       - 'tests/test_branding.py'
       - 'tests/test_branding_config.mjs'
+      - 'tests/test_branding_runtime.mjs'
       - 'docker-compose.yml'
       - '.github/workflows/build-branded-twenty.yml'
   push:
-    branches: [main]
+    branches: [main, feat/workspace-branding-admin]
     paths:
       - 'branding/**'
       - 'scripts/apply_branding.py'
       - 'scripts/build_branded_image.sh'
       - 'tests/test_branding.py'
       - 'tests/test_branding_config.mjs'
+      - 'tests/test_branding_runtime.mjs'
       - '.github/workflows/build-branded-twenty.yml'
   workflow_dispatch:
 
@@ -26,7 +29,7 @@ permissions:
 
 concurrency:
   group: twenty-branding-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -107,7 +110,7 @@ jobs:
           actual="$(git ls-remote https://github.com/twentyhq/twenty.git "refs/tags/twenty/$version" | cut -f1)"
           test "$actual" = "$UPSTREAM_COMMIT"
 
-      - name: Build and verify frontend-only derived image
+      - name: Build and verify derived frontend and backend image
         env:
           IMAGE_TAG: ${{ steps.lock.outputs.tag }}
         run: bash scripts/build_branded_image.sh upstream "ghcr.io/mikiguillamon/twenty-branded:$IMAGE_TAG"

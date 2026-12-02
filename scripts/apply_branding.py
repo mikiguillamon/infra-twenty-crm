@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply a checked, presentation-only workspace branding overlay to Twenty."""
+"""Apply the version-pinned workspace branding and navigation overlay to Twenty."""
 import argparse
 from pathlib import Path
 
@@ -14,6 +14,9 @@ OVERLAYS = (
     "useWorkspaceBranding.ts",
     "WorkspaceLoginFrame.tsx",
 )
+
+SERVER = Path("packages/twenty-server/src/engine/core-modules/workspace")
+RESOLVER = SERVER / "workspace.resolver.ts"
 
 REPLACEMENTS = {
     CONTENT: [
@@ -37,7 +40,7 @@ REPLACEMENTS = {
         (
             """  return (
     <StyledAuthContent>""",
-            """  const branding = useWorkspaceBranding(isWorkspaceScope && workspacePublicData !== null);
+            """  const branding = useWorkspaceBranding(isWorkspaceScope && workspacePublicData !== null, workspacePublicData?.id);
   const useBranding = isWorkspaceScope && branding.enabled;
   const showWelcomeCopy = useBranding && !isInvitation && [
     SignInUpStep.Init,
@@ -106,6 +109,144 @@ REPLACEMENTS = {
 }
 
 
+# JFF navigation appearance: reuse native draft and permission handling.
+REPLACEMENTS.update({Path(path): changes for path, changes in {
+    "packages/twenty-front/src/modules/navigation-menu-item/edit/components/NavigationMenuItemEditable.tsx": [
+        [
+            "import { NavigationMenuItemObjectColorEditor } from '@/navigation-menu-item/edit/components/NavigationMenuItemObjectColorEditor';",
+            "import { JffNavigationItemAppearanceEditor } from '@/navigation-menu-item/edit/components/JffNavigationItemAppearanceEditor';"
+        ],
+        [
+            "  const canPickObjectColor =\n    canOrganize && item.type === NavigationMenuItemType.OBJECT;",
+            "  const canPickAppearance = canOrganize && item.type !== NavigationMenuItemType.FOLDER;"
+        ],
+        [
+            "    if (canPickObjectColor) {\n      return (\n        <NavigationMenuItemObjectColorEditor item={item}>\n          {children}\n        </NavigationMenuItemObjectColorEditor>\n      );\n    }",
+            "    if (canPickAppearance) {\n      return (\n        <JffNavigationItemAppearanceEditor item={item} onEditLink={() => open('edit')}>\n          {children}\n        </JffNavigationItemAppearanceEditor>\n      );\n    }"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/edit/utils/buildUpdateInputsFromDraft.ts": [
+        [
+            "    const iconChanged =\n      isNavigationMenuItemFolder(draftItem) &&\n      (original.icon ?? null) !== (draftItem.icon ?? null);\n    const colorChanged =\n      isNavigationMenuItemFolder(draftItem) &&\n      (original.color ?? null) !== (draftItem.color ?? null);",
+            "    const iconChanged = (original.icon ?? null) !== (draftItem.icon ?? null);\n    const colorChanged = (original.color ?? null) !== (draftItem.color ?? null);"
+        ],
+        [
+            "    if (iconChanged && isNavigationMenuItemFolder(draftItem)) {",
+            "    if (iconChanged) {"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/common/utils/buildCreateNavigationMenuItemInput.ts": [
+        [
+            "  if (isDefined(draftItem.color)) {",
+            "  if (isDefined(draftItem.icon)) input.icon = draftItem.icon;\n\n  if (isDefined(draftItem.color)) {"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/edit/hooks/useSaveNavigationMenuItemsDraft.ts": [
+        [
+            "import { getObjectMetadataColorUpdates } from '@/navigation-menu-item/edit/utils/getObjectMetadataColorUpdates';\nimport { useUpdateOneObjectMetadataItem } from '@/object-metadata/hooks/useUpdateOneObjectMetadataItem';\n",
+            "// JFF: appearance is saved on the navigation item (1).\n"
+        ],
+        [
+            "  const { updateOneObjectMetadataItem } = useUpdateOneObjectMetadataItem();\n",
+            "// JFF: appearance is saved on the navigation item (2).\n"
+        ],
+        [
+            "    const colorUpdates = getObjectMetadataColorUpdates({\n      draft,\n      currentItems,\n    });\n\n    for (const { idToUpdate, color } of colorUpdates) {\n      await updateOneObjectMetadataItem({\n        idToUpdate,\n        updatePayload: { color },\n      });\n    }\n\n",
+            "// JFF: appearance is saved on the navigation item (3).\n"
+        ],
+        [
+            "    updateOneObjectMetadataItem,\n",
+            "// JFF: appearance is saved on the navigation item (4).\n"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/common/utils/getNavigationMenuItemColor.ts": [
+        [
+            "import { isNonEmptyString } from '@sniptt/guards';",
+            "import { isNonEmptyString } from '@sniptt/guards';\nimport { parseThemeColor } from 'twenty-ui/utilities';"
+        ],
+        [
+            "): ThemeColor => {\n  if (navigationMenuItem.type === NavigationMenuItemType.FOLDER)",
+            "): ThemeColor => {\n  if (isNonEmptyString(navigationMenuItem.color)) return parseThemeColor(navigationMenuItem.color);\n  if (navigationMenuItem.type === NavigationMenuItemType.FOLDER)"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/display/components/NavigationMenuItemIcon.tsx": [
+        [
+            "  if (canShowViewOverlay) {",
+            "  if (navigationMenuItem.icon && navigationMenuItem.type !== NavigationMenuItemType.PAGE_LAYOUT) {\n    return <ColoredIcon Icon={getIcon(navigationMenuItem.icon)} color={getNavigationMenuItemColor(navigationMenuItem, objectMetadataItem)} />;\n  }\n  if (navigationMenuItem.color && navigationMenuItem.type !== NavigationMenuItemType.PAGE_LAYOUT && navigationMenuItem.type !== NavigationMenuItemType.RECORD) {\n    return <ColoredIcon Icon={navigationMenuItem.type === NavigationMenuItemType.LINK ? IconLink : navigationMenuItem.type === NavigationMenuItemType.VIEW ? getIcon(view?.icon ?? objectMetadataItem?.icon) : getIcon(objectMetadataItem?.icon)} color={getNavigationMenuItemColor(navigationMenuItem, objectMetadataItem)} />;\n  }\n\n  if (canShowViewOverlay) {"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/display/object/components/NavigationDrawerItemForObjectMetadataItem.tsx": [
+        [
+            "import { t } from '@lingui/core/macro';",
+            "import { t } from '@lingui/core/macro';\nimport { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';"
+        ],
+        [
+            "  const Icon = isRecord",
+            "  const Icon = navigationMenuItem && (navigationMenuItem.icon || (navigationMenuItem.color && !isRecord))\n    ? () => <NavigationMenuItemIcon navigationMenuItem={navigationMenuItem} />\n    : isRecord"
+        ]
+    ]
+}.items()})
+
+# Integrated server endpoints, administration and mobile home.
+REPLACEMENTS.update({Path(path): changes for path, changes in {
+    "packages/twenty-server/src/engine/core-modules/workspace/workspace.resolver.ts": [
+        [
+            "import assert from 'assert';",
+            "import assert from 'assert';\nimport { workspaceBrandingStore } from './WorkspaceBrandingStore';"
+        ],
+        [
+            "export class WorkspaceResolver {\n",
+            "export class WorkspaceResolver {\n  @Query(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async getWorkspaceBranding(@AuthWorkspace() workspace: WorkspaceEntity): Promise<string> {\n    const { customUrl, subdomainUrl } = this.workspaceDomainsService.getWorkspaceUrls(workspace);\n    return workspaceBrandingStore.effective(workspace.id, [customUrl, subdomainUrl]);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async updateWorkspaceBranding(\n    @AuthWorkspace() workspace: WorkspaceEntity,\n    @Args('workspaceId', { type: () => String }) workspaceId: string,\n    @Args('document', { type: () => String }) document: string,\n    @Args('png', { type: () => String, nullable: true }) png?: string,\n  ): Promise<string> {\n    if (workspace.id !== workspaceId) throw new Error('Workspace changed; reload settings');\n    await workspaceBrandingStore.write(workspace.id, document, png);\n    const { customUrl, subdomainUrl } = this.workspaceDomainsService.getWorkspaceUrls(workspace);\n    return workspaceBrandingStore.effective(workspace.id, [customUrl, subdomainUrl]);\n  }\n\n  @Mutation(() => String)\n  @UseGuards(\n    AuthPrincipalGuard({\n      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },\n      apiKey: false, oauthClient: false, application: false,\n    }),\n    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),\n  )\n  async resetWorkspaceBranding(\n    @AuthWorkspace() workspace: WorkspaceEntity,\n    @Args('workspaceId', { type: () => String }) workspaceId: string,\n  ): Promise<string> {\n    if (workspace.id !== workspaceId) throw new Error('Workspace changed; reload settings');\n    await workspaceBrandingStore.reset(workspace.id);\n    const { customUrl, subdomainUrl } = this.workspaceDomainsService.getWorkspaceUrls(workspace);\n    return workspaceBrandingStore.effective(workspace.id, [customUrl, subdomainUrl]);\n  }\n\n"
+        ]
+    ],
+    "packages/twenty-server/src/main.ts": [
+        [
+            "import { AppModule } from './app.module';",
+            "import { AppModule } from './app.module';\nimport { serveWorkspaceBranding } from './engine/core-modules/workspace/serveWorkspaceBranding';"
+        ],
+        [
+            "  applyCredentialedCors(app, twentyConfigService);",
+            "  applyCredentialedCors(app, twentyConfigService);\n  app.use('/jff-branding-managed', serveWorkspaceBranding);"
+        ]
+    ],
+    "packages/twenty-shared/src/types/SettingsPath.ts": [
+        [
+            "  General = 'general',",
+            "  General = 'general',\n  WorkspaceBranding = 'workspace-branding',"
+        ]
+    ],
+    "packages/twenty-front/src/modules/app/components/SettingsRoutes.tsx": [
+        [
+            "const SettingsGeneral = lazy(() =>",
+            "const SettingsWorkspaceBranding = lazy(() =>\n  import('~/pages/settings/general/SettingsWorkspaceBranding').then((module) => ({\n    default: module.SettingsWorkspaceBranding,\n  })),\n);\n\nconst SettingsGeneral = lazy(() =>"
+        ],
+        [
+            "      <Route path={SettingsPath.General} element={<SettingsGeneral />} />",
+            "      <Route path={SettingsPath.General} element={<SettingsGeneral />} />\n      <Route path={SettingsPath.WorkspaceBranding} element={<SettingsWorkspaceBranding />} />"
+        ]
+    ],
+    "packages/twenty-front/src/modules/settings/hooks/useSettingsNavigationItems.tsx": [
+        [
+            "          path: SettingsPath.General,\n          Icon: IconSettings2,\n          isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],\n        },",
+            "          path: SettingsPath.General,\n          Icon: IconSettings2,\n          isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],\n        },\n        {\n          label: t`Branding`,\n          path: SettingsPath.WorkspaceBranding,\n          Icon: IconColorSwatch,\n          isHidden: !permissionFlagMap[PermissionFlagType.WORKSPACE],\n        },"
+        ]
+    ],
+    "packages/twenty-front/src/pages/mobile-home/MobileHomePage.tsx": [
+        [
+            "import { MobileHomeAiChatSection }",
+            "import { JffMobileNavigation } from '@/navigation/components/JffMobileNavigation';\nimport { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';\nimport { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';\nimport { useWorkspaceBranding } from '@/auth/sign-in-up/components/useWorkspaceBranding';\nimport { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';\nimport { MobileHomeAiChatSection }"
+        ],
+        [
+            "  const isMobile = useIsMobile();",
+            "  const isMobile = useIsMobile();\n  const workspace = useAtomStateValue(currentWorkspaceState);\n  const editing = useAtomStateValue(isLayoutCustomizationModeEnabledState);\n  const branding = useWorkspaceBranding(isMobile && !!workspace?.id, workspace?.id);"
+        ],
+        [
+            "          <MainNavigationDrawerNavigationContent />",
+            "          {branding.mobileNavigation === 'cards' && !editing && workspace?.id ? (\n            <JffMobileNavigation key={workspace.id} config={branding} />\n          ) : <MainNavigationDrawerNavigationContent />}"
+        ]
+    ]
+}.items()})
+
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:
         return text
@@ -131,7 +272,36 @@ def apply(source: Path) -> None:
             raise ValueError(f"{target}: refusing to overwrite an existing component")
         planned[target] = overlay
 
+    for folder, filename in (
+        ("backend", "WorkspaceBrandingStore.ts"),
+        ("frontend", "WorkspaceBrandingConfig.ts"),
+        ("backend", "sanitizeBrandingPng.ts"),
+        ("backend", "serveWorkspaceBranding.ts"),
+    ):
+        overlay = (ROOT / "branding" / folder / filename).read_text(encoding="utf-8")
+        target = source / SERVER / filename
+        if target.exists() and target.read_text(encoding="utf-8") != overlay:
+            raise ValueError(f"{target}: refusing to overwrite an existing component")
+        planned[target] = overlay
+
+    target = source / FRONT / "modules/navigation-menu-item/edit/components/JffNavigationItemAppearanceEditor.tsx"
+    overlay = (ROOT / "branding/frontend/JffNavigationItemAppearanceEditor.tsx").read_text(encoding="utf-8")
+    if target.exists() and target.read_text(encoding="utf-8") != overlay:
+        raise ValueError(f"{target}: refusing to overwrite an existing component")
+    planned[target] = overlay
+
+    for filename, relative in (
+        ("SettingsWorkspaceBranding.tsx", FRONT / "pages/settings/general"),
+        ("JffMobileNavigation.tsx", FRONT / "modules/navigation/components"),
+    ):
+        target = source / relative / filename
+        overlay = (ROOT / "branding/frontend" / filename).read_text(encoding="utf-8")
+        if target.exists() and target.read_text(encoding="utf-8") != overlay:
+            raise ValueError(f"{target}: refusing to overwrite an existing component")
+        planned[target] = overlay
+
     for path, content in planned.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
 
 

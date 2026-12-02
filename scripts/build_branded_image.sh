@@ -38,7 +38,7 @@ cp "$root/branding/frontend/WorkspaceBrandingConfig.ts" "$root/branding/runtime/
 upstream_dockerfile="$source_dir/packages/twenty-docker/twenty/Dockerfile"
 grep -q '^FROM front-deps AS twenty-front-build$' "$upstream_dockerfile"
 dockerfile="$source_dir/Dockerfile.jff-branding"
-# Keep the upstream frontend dependency/build stages intact. BuildKit skips
+# Keep the upstream frontend and server dependency/build stages intact. BuildKit skips
 # stages that are not dependencies of the selected target.
 {
   printf 'ARG TWENTY_BASE_IMAGE=%s\n' "$base"
@@ -99,4 +99,7 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
     }
   " "$front"
 '
+docker run --rm --network none --mount "type=bind,source=$root,target=/jff-src,readonly" \
+  --entrypoint node "$image" --test /jff-src/tests/test_branding_runtime.mjs
+
 echo "Validated $image based on $base_digest"

@@ -1,4 +1,8 @@
 export type WorkspaceBrandingConfig = {
+  mobileNavigation: 'list' | 'cards';
+  mobileColumns: 2 | 3;
+  mobileCardSize: 'small' | 'medium' | 'large';
+  mobileCardStyle: 'neutral' | 'soft' | 'colored';
   enabled: boolean;
   layout: 'minimal' | 'split' | 'cover' | 'corporate';
   theme: 'system' | 'light' | 'dark';
@@ -14,6 +18,10 @@ export type WorkspaceBrandingConfig = {
 };
 
 export const DEFAULT_WORKSPACE_BRANDING: Readonly<WorkspaceBrandingConfig> = Object.freeze({
+  mobileNavigation: 'list',
+  mobileColumns: 2,
+  mobileCardSize: 'large',
+  mobileCardStyle: 'soft',
   enabled: true,
   layout: 'minimal',
   theme: 'system',
@@ -41,7 +49,8 @@ const isColor = (value: unknown): value is string =>
 
 const isAsset = (value: unknown): value is string =>
   typeof value === 'string' &&
-  /^\/jff-branding\/assets\/[a-z0-9][a-z0-9_-]{0,100}\.(?:png|jpe?g|webp|avif)$/i.test(value);
+  (/^\/jff-branding\/assets\/[a-z0-9][a-z0-9_-]{0,100}\.(?:png|jpe?g|webp|avif)$/i.test(value) ||
+   /^\/jff-branding-managed\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[0-9a-f]{64}\.png$/.test(value));
 
 const isText = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.trim().length > 0 &&
@@ -62,6 +71,18 @@ export const parseBrandingDocument = (input: unknown): Partial<WorkspaceBranding
     switch (key) {
       case 'schemaVersion':
         continue;
+      case 'mobileNavigation':
+        if (value !== 'list' && value !== 'cards') return null;
+        break;
+      case 'mobileColumns':
+        if (value !== 2 && value !== 3) return null;
+        break;
+      case 'mobileCardSize':
+        if (value !== 'small' && value !== 'medium' && value !== 'large') return null;
+        break;
+      case 'mobileCardStyle':
+        if (value !== 'neutral' && value !== 'soft' && value !== 'colored') return null;
+        break;
       case 'enabled':
       case 'showWorkspaceLogo':
         if (typeof value !== 'boolean') return null;
