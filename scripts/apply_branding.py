@@ -120,6 +120,84 @@ REPLACEMENTS = {
 }
 
 
+# JFF navigation appearance: reuse native draft and permission handling.
+REPLACEMENTS.update({Path(path): changes for path, changes in {
+    "packages/twenty-front/src/modules/navigation-menu-item/edit/components/NavigationMenuItemEditable.tsx": [
+        [
+            "import { NavigationMenuItemObjectColorEditor } from '@/navigation-menu-item/edit/components/NavigationMenuItemObjectColorEditor';",
+            "import { JffNavigationItemAppearanceEditor } from '@/navigation-menu-item/edit/components/JffNavigationItemAppearanceEditor';"
+        ],
+        [
+            "  const canPickObjectColor =\n    canOrganize && item.type === NavigationMenuItemType.OBJECT;",
+            "  const canPickAppearance = canOrganize && item.type !== NavigationMenuItemType.FOLDER;"
+        ],
+        [
+            "    if (canPickObjectColor) {\n      return (\n        <NavigationMenuItemObjectColorEditor item={item}>\n          {children}\n        </NavigationMenuItemObjectColorEditor>\n      );\n    }",
+            "    if (canPickAppearance) {\n      return (\n        <JffNavigationItemAppearanceEditor item={item} onEditLink={() => open('edit')}>\n          {children}\n        </JffNavigationItemAppearanceEditor>\n      );\n    }"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/edit/utils/buildUpdateInputsFromDraft.ts": [
+        [
+            "    const iconChanged =\n      isNavigationMenuItemFolder(draftItem) &&\n      (original.icon ?? null) !== (draftItem.icon ?? null);\n    const colorChanged =\n      isNavigationMenuItemFolder(draftItem) &&\n      (original.color ?? null) !== (draftItem.color ?? null);",
+            "    const iconChanged = (original.icon ?? null) !== (draftItem.icon ?? null);\n    const colorChanged = (original.color ?? null) !== (draftItem.color ?? null);"
+        ],
+        [
+            "    if (iconChanged && isNavigationMenuItemFolder(draftItem)) {",
+            "    if (iconChanged) {"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/common/utils/buildCreateNavigationMenuItemInput.ts": [
+        [
+            "  if (isDefined(draftItem.color)) {",
+            "  if (isDefined(draftItem.icon)) input.icon = draftItem.icon;\n\n  if (isDefined(draftItem.color)) {"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/edit/hooks/useSaveNavigationMenuItemsDraft.ts": [
+        [
+            "import { getObjectMetadataColorUpdates } from '@/navigation-menu-item/edit/utils/getObjectMetadataColorUpdates';\nimport { useUpdateOneObjectMetadataItem } from '@/object-metadata/hooks/useUpdateOneObjectMetadataItem';\n",
+            "// JFF: appearance is saved on the navigation item (1).\n"
+        ],
+        [
+            "  const { updateOneObjectMetadataItem } = useUpdateOneObjectMetadataItem();\n",
+            "// JFF: appearance is saved on the navigation item (2).\n"
+        ],
+        [
+            "    const colorUpdates = getObjectMetadataColorUpdates({\n      draft,\n      currentItems,\n    });\n\n    for (const { idToUpdate, color } of colorUpdates) {\n      await updateOneObjectMetadataItem({\n        idToUpdate,\n        updatePayload: { color },\n      });\n    }\n\n",
+            "// JFF: appearance is saved on the navigation item (3).\n"
+        ],
+        [
+            "    updateOneObjectMetadataItem,\n",
+            "// JFF: appearance is saved on the navigation item (4).\n"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/common/utils/getNavigationMenuItemColor.ts": [
+        [
+            "import { isNonEmptyString } from '@sniptt/guards';",
+            "import { isNonEmptyString } from '@sniptt/guards';\nimport { parseThemeColor } from 'twenty-ui/utilities';"
+        ],
+        [
+            "): ThemeColor => {\n  if (navigationMenuItem.type === NavigationMenuItemType.FOLDER)",
+            "): ThemeColor => {\n  if (isNonEmptyString(navigationMenuItem.color)) return parseThemeColor(navigationMenuItem.color);\n  if (navigationMenuItem.type === NavigationMenuItemType.FOLDER)"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/display/components/NavigationMenuItemIcon.tsx": [
+        [
+            "  if (canShowViewOverlay) {",
+            "  if (navigationMenuItem.icon && navigationMenuItem.type !== NavigationMenuItemType.PAGE_LAYOUT) {\n    return <ColoredIcon Icon={getIcon(navigationMenuItem.icon)} color={getNavigationMenuItemColor(navigationMenuItem, objectMetadataItem)} />;\n  }\n  if (navigationMenuItem.color && navigationMenuItem.type !== NavigationMenuItemType.PAGE_LAYOUT && navigationMenuItem.type !== NavigationMenuItemType.RECORD) {\n    return <ColoredIcon Icon={navigationMenuItem.type === NavigationMenuItemType.LINK ? IconLink : navigationMenuItem.type === NavigationMenuItemType.VIEW ? getIcon(view?.icon ?? objectMetadataItem?.icon) : getIcon(objectMetadataItem?.icon)} color={getNavigationMenuItemColor(navigationMenuItem, objectMetadataItem)} />;\n  }\n\n  if (canShowViewOverlay) {"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation-menu-item/display/object/components/NavigationDrawerItemForObjectMetadataItem.tsx": [
+        [
+            "import { t } from '@lingui/core/macro';",
+            "import { t } from '@lingui/core/macro';\nimport { NavigationMenuItemIcon } from '@/navigation-menu-item/display/components/NavigationMenuItemIcon';"
+        ],
+        [
+            "  const Icon = isRecord",
+            "  const Icon = navigationMenuItem && (navigationMenuItem.icon || (navigationMenuItem.color && !isRecord))\n    ? () => <NavigationMenuItemIcon navigationMenuItem={navigationMenuItem} />\n    : isRecord"
+        ]
+    ]
+}.items()})
+
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:
         return text
@@ -154,6 +232,12 @@ def apply(source: Path) -> None:
         if target.exists() and target.read_text(encoding="utf-8") != overlay:
             raise ValueError(f"{target}: refusing to overwrite an existing component")
         planned[target] = overlay
+
+    target = source / FRONT / "modules/navigation-menu-item/edit/components/JffNavigationItemAppearanceEditor.tsx"
+    overlay = (ROOT / "branding/frontend/JffNavigationItemAppearanceEditor.tsx").read_text(encoding="utf-8")
+    if target.exists() and target.read_text(encoding="utf-8") != overlay:
+        raise ValueError(f"{target}: refusing to overwrite an existing component")
+    planned[target] = overlay
 
     for path, content in planned.items():
         path.write_text(content, encoding="utf-8")
