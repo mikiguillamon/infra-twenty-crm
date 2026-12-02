@@ -12,6 +12,7 @@ import { WorkspaceLoginFrame, WorkspaceLoginSubtitle } from '@/auth/sign-in-up/c
 import { WorkspaceLoginLogo } from '@/auth/sign-in-up/components/WorkspaceLoginLogo';
 import { DEFAULT_WORKSPACE_BRANDING, parseBrandingDocument, type WorkspaceBrandingConfig } from '@/auth/sign-in-up/components/WorkspaceBrandingConfig';
 import { Section } from 'twenty-ui/components/layout';
+import { JffMobileNavigation } from '@/navigation/components/JffMobileNavigation';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 const GET = gql`query JffWorkspaceBranding { getWorkspaceBranding }`;
@@ -210,7 +211,7 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
       <WorkspaceLogoUploader />
     </Section.Root>
     <Section.Root>
-      <Section.Header title="Pantalla de acceso" description="Los cambios del diseño no se publican hasta que los guardes. La personalización publicada es pública." />
+      <Section.Header title="Pantalla de acceso" description="Los cambios del diseño no se publican hasta que los guardes. La personalización publicada es pública. El logotipo se guarda por separado con el cargador nativo de Twenty." />
       <fieldset disabled={busy} style={{border: 0, margin: 0, padding: 0, minWidth: 0}}>
         <Actions>
           <label><input type="checkbox" checked={draft.enabled} onChange={event => change('enabled', event.target.checked)} /> Activar personalización</label>
@@ -257,6 +258,11 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
           <Field>Estilo<select disabled={busy} value={draft.mobileCardStyle} onChange={event => change('mobileCardStyle', event.target.value as WorkspaceBrandingConfig['mobileCardStyle'])}><option value="neutral">Neutro</option><option value="soft">Iconos con fondo de color</option><option value="colored">Tarjetas de color</option></select></Field>
         </>}
       </FormGrid>
+      {draft.mobileNavigation === 'cards' && (
+        <Preview data-mobile="true" style={{minHeight: 0, display: 'block', padding: 12, boxSizing: 'border-box'}}>
+          <JffMobileNavigation config={draft} preview />
+        </Preview>
+      )}
     </Section.Root>
     <Section.Root>
       <Section.Header title="Vista previa" description="Los controles de autenticación son ilustrativos y no envían credenciales." />
