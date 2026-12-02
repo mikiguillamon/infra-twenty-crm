@@ -12,6 +12,7 @@ type WorkspaceLoginFrameProps = {
   config: WorkspaceBrandingConfig;
   workspaceName?: string | null;
   children: ReactNode;
+  previewViewport?: 'mobile' | 'desktop';
 };
 
 const StyledFrame = styled.div`
@@ -51,8 +52,14 @@ const StyledFrame = styled.div`
     width: min(1120px, calc(100% - 32px));
   }
 
+  &[data-preview='mobile'][data-layout='split'], &[data-preview='mobile'][data-layout='corporate'] {
+    grid-template-columns: minmax(0, 1fr);
+    border-radius: 16px;
+    min-height: auto;
+  }
+
   @media (max-width: 780px) {
-    &[data-layout='split'], &[data-layout='corporate'] {
+    &:not([data-preview='desktop'])[data-layout='split'], &:not([data-preview='desktop'])[data-layout='corporate'] {
       grid-template-columns: minmax(0, 1fr);
     }
 
@@ -117,8 +124,10 @@ const StyledPanel = styled.aside`
     display: flex;
   }
 
+  [data-preview='mobile'] > & { display: none; }
+
   @media (max-width: 780px) {
-    [data-layout='split'] > &, [data-layout='corporate'] > & {
+    [data-layout='split']:not([data-preview='desktop']) > &, [data-layout='corporate']:not([data-preview='desktop']) > & {
       display: none;
     }
   }
@@ -200,6 +209,7 @@ export const WorkspaceLoginFrame = ({
   config,
   workspaceName,
   children,
+  previewViewport,
 }: WorkspaceLoginFrameProps) => {
   const currentScheme = useThemeColorScheme();
 
@@ -230,6 +240,7 @@ export const WorkspaceLoginFrame = ({
       <StyledFrame
         data-jff-branding-frame="true"
         data-layout={layout}
+        data-preview={previewViewport}
         data-brand-accent={accent ? 'true' : 'false'}
         style={styles}
       >
