@@ -29,10 +29,10 @@ export const JffNavigationItemAppearanceEditor = ({item, children, onEditLink}: 
   return (
     <NavigationDrawerItemEditingContext.Provider value={{
       isSelected: false,
-      label: isLink ? <button type="button" onClick={onEditLink}>{item.name ?? t`Link`}</button> : undefined,
+      label: isLink ? <button type="button" onMouseDown={event => event.stopPropagation()} onClick={event => {event.stopPropagation(); onEditLink();}}>{item.name ?? t`Link`}</button> : undefined,
       icon: <span style={{display:'flex', alignItems:'center', gap: 2}}>
         <IconPicker
-          dropdownId={'jff-navigation-icon-' + item.id}
+          dropdownId={'navigation-item-' + item.id + '-color'}
           selectedIconKey={item.icon ?? originalIcon ?? undefined}
           iconColorPicker={{
             selectedColor: getNavigationMenuItemColor(item, object ?? undefined),
@@ -41,7 +41,7 @@ export const JffNavigationItemAppearanceEditor = ({item, children, onEditLink}: 
           onChange={({iconKey}) => void updateItem(item.id, {icon: iconKey})}
           clickableComponent={<button type="button" aria-label={t`Choose icon and color`} style={{display:'flex'}}><NavigationMenuItemIcon navigationMenuItem={item} /></button>}
         />
-        {(item.icon != null || item.color != null) && <button type="button" title={t`Restore default appearance`} aria-label={t`Restore default appearance`} onClick={() => void updateItem(item.id, {icon:null,color:null})}>↺</button>}
+        {(item.icon != null || item.color != null) && <button type="button" title={t`Restore default appearance`} aria-label={t`Restore default appearance`} onMouseDown={event => event.stopPropagation()} onClick={event => {event.stopPropagation(); void updateItem(item.id, {icon:null,color:null});}}>↺</button>}
       </span>,
     }}>
       {children}
