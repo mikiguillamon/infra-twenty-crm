@@ -248,6 +248,17 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
       </fieldset>
     </Section.Root>
     <Section.Root>
+      <Section.Header title="Navegación móvil" description="Modifica el inicio del workspace en smartphones. El menú de escritorio no cambia." />
+      <FormGrid>
+        <Field>Diseño<select disabled={busy} value={draft.mobileNavigation} onChange={event => change('mobileNavigation', event.target.value as WorkspaceBrandingConfig['mobileNavigation'])}><option value="list">Listado clásico</option><option value="cards">Tarjetas</option></select></Field>
+        {draft.mobileNavigation === 'cards' && <>
+          <Field>Columnas<select disabled={busy} value={draft.mobileColumns} onChange={event => change('mobileColumns', Number(event.target.value) as 2 | 3)}><option value="2">Dos</option><option value="3">Tres</option></select></Field>
+          <Field>Tamaño<select disabled={busy} value={draft.mobileCardSize} onChange={event => change('mobileCardSize', event.target.value as WorkspaceBrandingConfig['mobileCardSize'])}><option value="small">Compacto</option><option value="medium">Mediano</option><option value="large">Grande</option></select></Field>
+          <Field>Estilo<select disabled={busy} value={draft.mobileCardStyle} onChange={event => change('mobileCardStyle', event.target.value as WorkspaceBrandingConfig['mobileCardStyle'])}><option value="neutral">Neutro</option><option value="soft">Iconos con fondo de color</option><option value="colored">Tarjetas de color</option></select></Field>
+        </>}
+      </FormGrid>
+    </Section.Root>
+    <Section.Root>
       <Section.Header title="Vista previa" description="Los controles de autenticación son ilustrativos y no envían credenciales." />
       <Actions>
         <Action type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>Escritorio</Action>
