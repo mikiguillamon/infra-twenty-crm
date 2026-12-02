@@ -51,7 +51,7 @@ REPLACEMENTS = {
         (
             """  return (
     <StyledAuthContent>""",
-            """  const branding = useWorkspaceBranding(isWorkspaceScope && workspacePublicData !== null);
+            """  const branding = useWorkspaceBranding(isWorkspaceScope && workspacePublicData !== null, workspacePublicData?.id);
   const useBranding = isWorkspaceScope && branding.enabled;
   const showWelcomeCopy = useBranding && !isInvitation && [
     SignInUpStep.Init,
