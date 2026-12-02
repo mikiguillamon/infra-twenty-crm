@@ -1,4 +1,8 @@
 export type WorkspaceBrandingConfig = {
+  mobileNavigation: 'list' | 'cards';
+  mobileColumns: 2 | 3;
+  mobileCardSize: 'small' | 'medium' | 'large';
+  mobileCardStyle: 'neutral' | 'soft' | 'colored';
   enabled: boolean;
   layout: 'minimal' | 'split' | 'cover' | 'corporate';
   theme: 'system' | 'light' | 'dark';
@@ -14,6 +18,10 @@ export type WorkspaceBrandingConfig = {
 };
 
 export const DEFAULT_WORKSPACE_BRANDING: Readonly<WorkspaceBrandingConfig> = Object.freeze({
+  mobileNavigation: 'list',
+  mobileColumns: 2,
+  mobileCardSize: 'large',
+  mobileCardStyle: 'soft',
   enabled: true,
   layout: 'minimal',
   theme: 'system',
@@ -63,6 +71,18 @@ export const parseBrandingDocument = (input: unknown): Partial<WorkspaceBranding
     switch (key) {
       case 'schemaVersion':
         continue;
+      case 'mobileNavigation':
+        if (value !== 'list' && value !== 'cards') return null;
+        break;
+      case 'mobileColumns':
+        if (value !== 2 && value !== 3) return null;
+        break;
+      case 'mobileCardSize':
+        if (value !== 'small' && value !== 'medium' && value !== 'large') return null;
+        break;
+      case 'mobileCardStyle':
+        if (value !== 'neutral' && value !== 'soft' && value !== 'colored') return null;
+        break;
       case 'enabled':
       case 'showWorkspaceLogo':
         if (typeof value !== 'boolean') return null;
