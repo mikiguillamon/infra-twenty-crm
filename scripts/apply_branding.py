@@ -234,15 +234,23 @@ REPLACEMENTS.update({Path(path): changes for path, changes in {
     "packages/twenty-front/src/pages/mobile-home/MobileHomePage.tsx": [
         [
             "import { MobileHomeAiChatSection }",
-            "import { JffMobileNavigation } from '@/navigation/components/JffMobileNavigation';\nimport { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';\nimport { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';\nimport { useWorkspaceBranding } from '@/auth/sign-in-up/components/useWorkspaceBranding';\nimport { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';\nimport { MobileHomeAiChatSection }"
+            "import { JffMobileNavigation } from '@/navigation/components/JffMobileNavigation';\nimport { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';\nimport { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';\nimport { useWorkspaceBrandingState } from '@/auth/sign-in-up/components/useWorkspaceBranding';\nimport { getMobileNavigationRenderMode } from '@/auth/sign-in-up/components/WorkspaceBrandingConfig';\nimport { isLayoutCustomizationModeEnabledState } from '@/layout-customization/states/isLayoutCustomizationModeEnabledState';\nimport { Loader } from 'twenty-ui/primitives/feedback';\nimport { useLingui } from '@lingui/react/macro';\nimport { MobileHomeAiChatSection }"
+        ],
+        [
+            "export const MobileHomePage = () => {",
+            "const StyledNavigationLoading = styled.div`\n  align-items: center;\n  display: flex;\n  justify-content: center;\n  min-height: 120px;\n  width: 100%;\n`;\n\nexport const MobileHomePage = () => {"
         ],
         [
             "  const isMobile = useIsMobile();",
-            "  const isMobile = useIsMobile();\n  const workspace = useAtomStateValue(currentWorkspaceState);\n  const editing = useAtomStateValue(isLayoutCustomizationModeEnabledState);\n  const branding = useWorkspaceBranding(isMobile && !!workspace?.id, workspace?.id);"
+            "  const isMobile = useIsMobile();\n  const { t } = useLingui();\n  const workspace = useAtomStateValue(currentWorkspaceState);\n  const editing = useAtomStateValue(isLayoutCustomizationModeEnabledState);\n  const brandingState = useWorkspaceBrandingState(isMobile && !!workspace?.id && !editing, workspace?.id);\n  const navigationMode = getMobileNavigationRenderMode(workspace?.id, editing, brandingState);"
         ],
         [
             "          <MainNavigationDrawerNavigationContent />",
-            "          {branding.mobileNavigation === 'cards' && !editing && workspace?.id ? (\n            <JffMobileNavigation key={workspace.id} config={branding} />\n          ) : <MainNavigationDrawerNavigationContent />}"
+            "          {navigationMode === 'loading' ? (\n            <StyledNavigationLoading role=\"status\" aria-label={t`Loading navigation`} data-jff-mobile-navigation-loading=\"true\">\n              <Loader color=\"gray\" />\n            </StyledNavigationLoading>\n          ) : navigationMode === 'cards' && workspace?.id ? (\n            <JffMobileNavigation key={workspace.id} config={brandingState.config} />\n          ) : <MainNavigationDrawerNavigationContent />}"
+        ],
+        [
+            "          {hasAiPermission && <MobileHomeAiChatSection />}",
+            "          {navigationMode !== 'loading' && hasAiPermission && <MobileHomeAiChatSection />}"
         ]
     ]
 }.items()})

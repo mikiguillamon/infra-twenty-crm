@@ -31,6 +31,12 @@ class BrandingOverlayTests(unittest.TestCase):
             self.assertIn("<WorkspaceLoginLogo", content)
             self.assertIn("<Logo", content)
             self.assertIn("isOnAWorkspace && !isGlobalScope", page)
+            mobile = (root / branding.FRONT / "pages/mobile-home/MobileHomePage.tsx").read_text()
+            self.assertIn("useWorkspaceBrandingState", mobile)
+            self.assertIn('data-jff-mobile-navigation-loading="true"', mobile)
+            self.assertLess(mobile.index("navigationMode === 'loading'"),
+                            mobile.index("navigationMode === 'cards'"))
+            self.assertIn("navigationMode !== 'loading' && hasAiPermission", mobile)
             before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
             branding.apply(root)
             self.assertEqual(before, {p: p.read_bytes() for p in before})

@@ -13,7 +13,7 @@ on:
       - 'docker-compose.yml'
       - '.github/workflows/build-branded-twenty.yml'
   push:
-    branches: [main, feat/workspace-branding-admin]
+    branches: [main, feat/workspace-branding-admin, 'fix/branding-*']
     paths:
       - 'branding/**'
       - 'scripts/apply_branding.py'

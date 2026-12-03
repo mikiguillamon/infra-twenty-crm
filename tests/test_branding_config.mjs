@@ -7,6 +7,8 @@ import {
   normalizeBrandingHostname,
   brandingForeground,
   brandingHover,
+  getWorkspaceBrandingLoadState,
+  getMobileNavigationRenderMode,
 } from '../branding/frontend/WorkspaceBrandingConfig.ts';
 
 test('safe defaults and precedence, including explicit null and false', () => {
@@ -63,4 +65,40 @@ test('contrast selection and hover direction', () => {
   assert.equal(brandingHover('#000000'), '#000000');
   assert.equal(brandingForeground('#16865f'), '#000000');
   assert.match(brandingHover('#16865f'), /^#[0-9a-f]{6}$/);
+});
+
+test('mobile navigation never selects the default list while workspace branding is pending', () => {
+  const host = 'egora.example.invalid';
+  const id = '12345678-1234-4234-8234-123456789abc';
+  const otherId = '87654321-4321-4321-8321-cba987654321';
+  const cards = resolveWorkspaceBranding(null, {schemaVersion: 1, mobileNavigation: 'cards'});
+  const resolved = {hostname: host, id, config: cards};
+
+  const initial = getWorkspaceBrandingLoadState(true, host, id, null);
+  assert.equal(initial.isLoading, true);
+  assert.equal(getMobileNavigationRenderMode(id, false, initial), 'loading');
+  const ready = getWorkspaceBrandingLoadState(true, host, id, resolved);
+  assert.equal(ready.isLoading, false);
+  assert.equal(getMobileNavigationRenderMode(id, false, ready), 'cards');
+
+  const list = getWorkspaceBrandingLoadState(true, host, id, {
+    hostname: host, id, config: DEFAULT_WORKSPACE_BRANDING,
+  });
+  assert.equal(getMobileNavigationRenderMode(id, false, list), 'list');
+  assert.equal(getMobileNavigationRenderMode(id, true, initial), 'list');
+
+  // Do not display another workspace's resolved configuration during a switch.
+  for (const [nextHost, nextId] of [[host, otherId], ['another.example.invalid', id]]) {
+    const next = getWorkspaceBrandingLoadState(true, nextHost, nextId, resolved);
+    assert.equal(next.isLoading, true);
+    assert.equal(getMobileNavigationRenderMode(nextId, false, next), 'loading');
+  }
+
+  const disabled = getWorkspaceBrandingLoadState(false, host, id, resolved);
+  assert.equal(disabled.isLoading, false);
+  assert.equal(disabled.config, DEFAULT_WORKSPACE_BRANDING);
+  assert.equal(getMobileNavigationRenderMode(undefined, false, disabled), 'loading');
+  // Unsupported hostname: resolve immediately to the native list.
+  assert.equal(getMobileNavigationRenderMode(id, false,
+    getWorkspaceBrandingLoadState(true, null, id, null)), 'list');
 });

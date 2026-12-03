@@ -75,7 +75,7 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   node -e "
     const fs = require(\"node:fs\");
     const path = require(\"node:path\");
-    const markers = new Set([\"data-jff-workspace-logo\", \"data-jff-branding-frame\", \"/jff-branding\"]);
+    const markers = new Set([\"data-jff-workspace-logo\", \"data-jff-branding-frame\", \"/jff-branding\", \"data-jff-mobile-navigation-loading\"]);
     function checkMarkers(dir) {
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const file = path.join(dir, entry.name);
