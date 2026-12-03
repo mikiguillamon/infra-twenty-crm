@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   DEFAULT_WORKSPACE_BRANDING,
+  getWorkspaceBrandingLoadState,
+  type ResolvedWorkspaceBranding,
+  type WorkspaceBrandingLoadState,
   normalizeBrandingHostname,
   resolveWorkspaceBranding,
   parseBrandingDocument,
@@ -53,17 +56,16 @@ const readConfig = async (path: string, signal: AbortSignal): Promise<unknown> =
 
 // Twenty must have already resolved the workspace. A missing, invalid,
 // unavailable or slow branding file must never block the native login.
-export const useWorkspaceBranding = (enabled: boolean, workspaceId?: string): WorkspaceBrandingConfig => {
+export const useWorkspaceBrandingState = (enabled: boolean, workspaceId?: string): WorkspaceBrandingLoadState => {
   const hostname = normalizeBrandingHostname(window.location.hostname);
   const id = workspaceId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId) ? workspaceId.toLowerCase() : null;
-  const [resolved, setResolved] = useState<{
-    hostname: string;
-    id: string | null;
-    config: WorkspaceBrandingConfig;
-  } | null>(null);
+  const [resolved, setResolved] = useState<ResolvedWorkspaceBranding | null>(null);
 
   useEffect(() => {
-    if (!enabled || !hostname) return;
+    if (!enabled || !hostname) {
+      setResolved(null);
+      return;
+    }
     const controller = new AbortController();
     let current = true;
     const timer = window.setTimeout(() => controller.abort(), 2000);
@@ -73,6 +75,8 @@ export const useWorkspaceBranding = (enabled: boolean, workspaceId?: string): Wo
       id ? readConfig('/jff-branding-managed/' + id + '.json', controller.signal) : Promise.resolve(null),
     ]).then(([defaults, workspace, managed]) => {
       if (current) setResolved({ hostname, id, config: resolveWorkspaceBranding(defaults, parseBrandingDocument(managed) !== null ? managed : workspace) });
+    }).catch(() => {
+      if (current) setResolved({ hostname, id, config: DEFAULT_WORKSPACE_BRANDING });
     }).finally(() => window.clearTimeout(timer));
     return () => {
       current = false;
@@ -81,7 +85,10 @@ export const useWorkspaceBranding = (enabled: boolean, workspaceId?: string): Wo
     };
   }, [enabled, hostname, id]);
 
-  return enabled && resolved?.hostname === hostname && resolved?.id === id
-    ? resolved.config
-    : DEFAULT_WORKSPACE_BRANDING;
+  return getWorkspaceBrandingLoadState(enabled, hostname, id, resolved);
 };
+
+// Login keeps its existing non-blocking behaviour. Only the mobile home
+// needs to defer choosing between two incompatible navigation layouts.
+export const useWorkspaceBranding = (enabled: boolean, workspaceId?: string): WorkspaceBrandingConfig =>
+  useWorkspaceBrandingState(enabled, workspaceId).config;

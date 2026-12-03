@@ -152,3 +152,43 @@ export const brandingHover = (hex: string): string => {
   );
   return '#' + channels.join('');
 };
+
+// Keep a pending request distinct from a resolved configuration whose
+// selected layout happens to be the default list.
+export type ResolvedWorkspaceBranding = {
+  hostname: string;
+  id: string | null;
+  config: WorkspaceBrandingConfig;
+};
+
+export type WorkspaceBrandingLoadState = {
+  config: WorkspaceBrandingConfig;
+  isLoading: boolean;
+};
+
+export const getWorkspaceBrandingLoadState = (
+  enabled: boolean,
+  hostname: string | null,
+  id: string | null,
+  resolved: ResolvedWorkspaceBranding | null,
+): WorkspaceBrandingLoadState => {
+  if (!enabled || hostname === null) {
+    return { config: DEFAULT_WORKSPACE_BRANDING, isLoading: false };
+  }
+
+  if (resolved?.hostname === hostname && resolved.id === id) {
+    return { config: resolved.config, isLoading: false };
+  }
+
+  return { config: DEFAULT_WORKSPACE_BRANDING, isLoading: true };
+};
+
+export const getMobileNavigationRenderMode = (
+  workspaceId: string | null | undefined,
+  editing: boolean,
+  branding: WorkspaceBrandingLoadState,
+): 'loading' | 'list' | 'cards' => {
+  if (editing) return 'list';
+  if (!workspaceId || branding.isLoading) return 'loading';
+  return branding.config.mobileNavigation;
+};
