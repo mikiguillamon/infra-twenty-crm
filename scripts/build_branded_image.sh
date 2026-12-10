@@ -68,6 +68,32 @@ test "$(docker image inspect "$image" --format '{{.Config.WorkingDir}}')" = "/ap
 docker run --rm --entrypoint /bin/sh "$image" -ec '
   front=/app/packages/twenty-server/dist/front
   test -s "$front/index.html"
+  test -s "$front/.vite/manifest.json"
+  node -e "
+    const fs = require(\"node:fs\");
+    const path = require(\"node:path\");
+    const root = process.argv[1];
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, \".vite/manifest.json\"), \"utf8\"));
+    const seen = new Set();
+    function visit(key) {
+      if (seen.has(key)) return;
+      seen.add(key);
+      const chunk = manifest[key];
+      if (!chunk || !fs.existsSync(path.join(root, chunk.file))) throw Error(\"Missing manifest asset: \" + key);
+      for (const dep of chunk.imports || []) visit(dep);
+    }
+    const entries = Object.keys(manifest).filter(key => manifest[key].isEntry);
+    if (!entries.length) throw Error(\"Missing frontend entry\");
+    entries.forEach(visit);
+    const bytes = [...seen].reduce((sum, key) => sum + fs.statSync(path.join(root, manifest[key].file)).size, 0);
+    console.log(JSON.stringify({staticEntryModules:seen.size,staticEntryBytes:bytes,totalManifestEntries:Object.keys(manifest).length}));
+    for (const [key, chunk] of Object.entries(manifest)) {
+      if (!fs.existsSync(path.join(root, chunk.file))) throw Error(\"Missing asset: \" + key);
+      for (const dep of [...(chunk.imports || []), ...(chunk.dynamicImports || [])]) {
+        if (!manifest[dep]) throw Error(\"Missing manifest dependency: \" + dep);
+      }
+    }
+  " "$front"
   test -x /app/entrypoint.sh
   test -d "$front/jff-branding"
   test -f /opt/jff-branding/publish-config.mjs
