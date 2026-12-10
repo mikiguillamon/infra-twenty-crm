@@ -1,4 +1,7 @@
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { styled } from '@linaria/react';
+import { themeCssVariables } from 'twenty-ui/theme';
+import { getNavigationMenuItemLabel } from '@/navigation-menu-item/display/utils/getNavigationMenuItemLabel';
 import { useLingui } from '@lingui/react/macro';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { IconPicker } from '@/ui/input/components/IconPicker';
@@ -12,6 +15,32 @@ import { getObjectMetadataForNavigationMenuItem } from '@/navigation-menu-item/d
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { type NavigationMenuItem } from '~/generated-metadata/graphql';
 
+const LabelButton = styled.button`
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: text;
+  font: inherit;
+  overflow: hidden;
+  padding: 0;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: 100%;
+  &:focus-visible { outline: 2px solid ${themeCssVariables.color.blue}; }
+`;
+const LabelInput = styled.input`
+  background: ${themeCssVariables.background.primary};
+  border: 1px solid ${themeCssVariables.border.color.medium};
+  border-radius: 4px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+  padding: 4px;
+  width: 100%;
+  &:focus-visible { outline: 2px solid ${themeCssVariables.color.blue}; }
+`;
 export const JffNavigationItemAppearanceEditor = ({item, children, onEditLink}: {
   item: NavigationMenuItem;
   children: ReactNode;
@@ -26,10 +55,40 @@ export const JffNavigationItemAppearanceEditor = ({item, children, onEditLink}: 
     ? views.find(view => view.id === item.viewId)?.icon ?? object?.icon
     : object?.icon;
   const isLink = item.type === NavigationMenuItemType.LINK;
+  const label = getNavigationMenuItemLabel(item, objects, views);
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState('');
+  const finishRename = (value: string) => {
+    const next = value.trim();
+    if (next && next !== label) void updateItem(item.id, {name: next});
+    setRenaming(false);
+  };
   return (
     <NavigationDrawerItemEditingContext.Provider value={{
       isSelected: false,
-      label: isLink ? <button type="button" onMouseDown={event => event.stopPropagation()} onClick={event => {event.stopPropagation(); onEditLink();}}>{item.name ?? t`Link`}</button> : undefined,
+      label: isLink ? <LabelButton type="button" onMouseDown={event => event.stopPropagation()} onClick={event => {event.stopPropagation(); onEditLink();}}>{label || t`Link`}</LabelButton> : renaming ? (
+        <LabelInput
+          aria-label={t`Menu item name`}
+          autoFocus
+          maxLength={120}
+          value={name}
+          onFocus={event => event.currentTarget.select()}
+          onMouseDown={event => event.stopPropagation()}
+          onClick={event => event.stopPropagation()}
+          onChange={event => setName(event.target.value)}
+          onBlur={event => finishRename(event.currentTarget.value)}
+          onKeyDown={event => {
+            event.stopPropagation();
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === 'Enter') { event.preventDefault(); finishRename(name); }
+            if (event.key === 'Escape') { event.preventDefault(); setRenaming(false); }
+          }}
+        />
+      ) : (
+        <LabelButton type="button" aria-label={t`Rename menu item`} title={t`Rename menu item`} onMouseDown={event => event.stopPropagation()} onClick={event => {event.stopPropagation(); setName(label); setRenaming(true);}}>
+          {label || t`Menu item`}
+        </LabelButton>
+      ),
       icon: <span style={{display:'flex', alignItems:'center', gap: 2}}>
         <IconPicker
           dropdownId={'navigation-item-' + item.id + '-color'}

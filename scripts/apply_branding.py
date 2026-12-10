@@ -337,6 +337,36 @@ REPLACEMENTS.update({Path(path): changes for path, changes in {
     ]
 }.items()})
 
+# Independent navigation labels use existing metadata permissions and drafts.
+REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/navigation-menu-item/display/utils/getNavigationMenuItemLabel.ts"), []).extend([
+    [
+        "  switch (item.type) {",
+        "  if (item.name?.trim()) return item.name.trim();\n  switch (item.type) {"
+    ]
+])
+REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/navigation-menu-item/display/object/components/NavigationDrawerItemForObjectMetadataItem.tsx"), []).extend([
+    [
+        "    isRecord || isViewWithResolvedView\n      ? itemLabel",
+        "    navigationMenuItem?.name?.trim() || isRecord || isViewWithResolvedView\n      ? itemLabel"
+    ]
+])
+REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/navigation-menu-item/edit/utils/buildUpdateInputsFromDraft.ts"), []).extend([
+    [
+        "    const nameChanged =\n      (isNavigationMenuItemFolder(draftItem) ||\n        isNavigationMenuItemLink(draftItem)) &&\n      (original.name ?? null) !== (draftItem.name ?? null);",
+        "    const nameChanged = (original.name ?? null) !== (draftItem.name ?? null);"
+    ],
+    [
+        "    if (nameChanged && isNavigationMenuItemFolder(draftItem)) {\n      updatePayload.name = draftItem.name;\n    }\n    if (nameChanged && isNavigationMenuItemLink(draftItem)) {\n      updatePayload.name = draftItem.name;\n    }",
+        "    if (nameChanged) {\n      updatePayload.name = draftItem.name ?? null;\n    }"
+    ]
+])
+REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/navigation-menu-item/common/utils/buildCreateNavigationMenuItemInput.ts"), []).extend([
+    [
+        "  if (isDefined(draftItem.folderId)) {",
+        "  if (isDefined(draftItem.name)) input.name = draftItem.name;\n\n  if (isDefined(draftItem.folderId)) {"
+    ]
+])
+
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:
         return text
