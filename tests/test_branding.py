@@ -47,6 +47,8 @@ class BrandingOverlayTests(unittest.TestCase):
             self.assertIn("data-jff-desktop-sidebar", drawer)
             self.assertIn("[data-jff-desktop-sidebar='true'] &", item)
             self.assertTrue((root / branding.FRONT / "modules/app/hooks/useWorkspaceBrowserIdentity.ts").exists())
+            labels = (root / branding.FRONT / "modules/navigation-menu-item/display/utils/getNavigationMenuItemLabel.ts").read_text()
+            self.assertIn("if (item.name?.trim()) return item.name.trim();", labels)
             before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
             branding.apply(root)
             self.assertEqual(before, {p: p.read_bytes() for p in before})
