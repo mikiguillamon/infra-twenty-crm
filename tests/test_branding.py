@@ -37,6 +37,16 @@ class BrandingOverlayTests(unittest.TestCase):
             self.assertLess(mobile.index("navigationMode === 'loading'"),
                             mobile.index("navigationMode === 'cards'"))
             self.assertIn("navigationMode !== 'loading' && hasAiPermission", mobile)
+            favicon = (root / branding.FRONT / "modules/app/components/PageFavicon.tsx").read_text()
+            title = (root / branding.FRONT / "modules/ui/utilities/page-title/components/PageTitle.tsx").read_text()
+            drawer = (root / branding.FRONT / "modules/navigation/components/MainNavigationDrawerContent.tsx").read_text()
+            item = (root / branding.FRONT / "modules/ui/navigation/navigation-drawer/components/NavigationDrawerItem.tsx").read_text()
+            self.assertIn("useWorkspaceBrowserIdentity()", favicon)
+            self.assertIn("workspaceName ?? props.title", title)
+            self.assertIn("spaciousDesktopNavigation = !isMobile && isExpanded", drawer)
+            self.assertIn("data-jff-desktop-sidebar", drawer)
+            self.assertIn("[data-jff-desktop-sidebar='true'] &", item)
+            self.assertTrue((root / branding.FRONT / "modules/app/hooks/useWorkspaceBrowserIdentity.ts").exists())
             before = {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
             branding.apply(root)
             self.assertEqual(before, {p: p.read_bytes() for p in before})

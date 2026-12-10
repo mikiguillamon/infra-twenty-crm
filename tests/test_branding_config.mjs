@@ -9,6 +9,8 @@ import {
   brandingHover,
   getWorkspaceBrandingLoadState,
   getMobileNavigationRenderMode,
+  resolveWorkspaceBrowserIdentity,
+  safeWorkspaceFaviconUrl,
 } from '../branding/frontend/WorkspaceBrandingConfig.ts';
 
 test('safe defaults and precedence, including explicit null and false', () => {
@@ -101,4 +103,36 @@ test('mobile navigation never selects the default list while workspace branding 
   // Unsupported hostname: resolve immediately to the native list.
   assert.equal(getMobileNavigationRenderMode(id, false,
     getWorkspaceBrandingLoadState(true, null, id, null)), 'list');
+});
+
+test('workspace browser identity follows the current domain and prefers current authenticated branding', () => {
+  const origin = 'https://egora.example.invalid';
+  const published = {id:'a', displayName:'Old name', logo:'/old.png',
+    workspaceUrls:{subdomainUrl:'https://egora.crm.example.invalid/',customUrl:origin+'/'}};
+  const current = {...published, displayName:' Egora La Garriga ', logo:'/new.png'};
+  assert.deepEqual(resolveWorkspaceBrowserIdentity(true, origin, current, published),
+    {name:'Egora La Garriga',logo:'/new.png'});
+  assert.deepEqual(resolveWorkspaceBrowserIdentity(true, origin, null, published),
+    {name:'Old name',logo:'/old.png'});
+  assert.deepEqual(resolveWorkspaceBrowserIdentity(true, origin, {...current,logo:null}, published),
+    {name:'Egora La Garriga',logo:null});
+  assert.deepEqual(resolveWorkspaceBrowserIdentity(true, origin, {...current,id:'stale'}, published),
+    {name:'Old name',logo:'/old.png'});
+  assert.deepEqual(resolveWorkspaceBrowserIdentity(true, 'https://egora.crm.example.invalid', current, null),
+    {name:'Egora La Garriga',logo:'/new.png'});
+  assert.equal(resolveWorkspaceBrowserIdentity(false, origin, current, published), null);
+  assert.equal(resolveWorkspaceBrowserIdentity(true, 'https://other.example.invalid', current, published), null);
+  assert.equal(resolveWorkspaceBrowserIdentity(true, origin, null, {...published,id:'default-workspace'}), null);
+  assert.equal(resolveWorkspaceBrowserIdentity(true, origin+':8443', current, published), null);
+});
+
+test('favicon only accepts safe web URLs and preserves signed image query parameters', () => {
+  const origin = 'https://egora.example.invalid';
+  assert.equal(safeWorkspaceFaviconUrl('/files/logo.png?signature=abc', origin),
+    origin+'/files/logo.png?signature=abc');
+  assert.equal(safeWorkspaceFaviconUrl('https://cdn.example.invalid/logo.webp', origin),
+    'https://cdn.example.invalid/logo.webp');
+  for (const invalid of [null,'','javascript:alert(1)','data:image/svg+xml,<svg/>','blob:example','file:///tmp/logo','https://user:pass@example.invalid/logo.png']) {
+    assert.equal(safeWorkspaceFaviconUrl(invalid,origin),null);
+  }
 });

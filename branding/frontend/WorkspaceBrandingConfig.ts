@@ -192,3 +192,69 @@ export const getMobileNavigationRenderMode = (
   if (!workspaceId || branding.isLoading) return 'loading';
   return branding.config.mobileNavigation;
 };
+
+// Browser identity is scoped to the current workspace origin, not merely
+// whichever workspace happens to remain in persisted frontend state.
+export type BrowserIdentityWorkspace = {
+  id: string;
+  displayName?: string | null;
+  logo?: string | null;
+  workspaceUrls?: {
+    subdomainUrl?: string | null;
+    customUrl?: string | null;
+  } | null;
+};
+
+const matchesBrowserOrigin = (
+  workspace: BrowserIdentityWorkspace | null | undefined,
+  origin: string,
+): workspace is BrowserIdentityWorkspace => {
+  if (!workspace?.id || workspace.id === 'default-workspace') return false;
+  return [workspace.workspaceUrls?.subdomainUrl, workspace.workspaceUrls?.customUrl]
+    .some((value) => {
+      if (!value) return false;
+      try {
+        const url = new URL(value);
+        return (url.protocol === 'https:' || url.protocol === 'http:') &&
+          !url.username && !url.password && url.origin === origin;
+      } catch {
+        return false;
+      }
+    });
+};
+
+export const resolveWorkspaceBrowserIdentity = (
+  enabled: boolean,
+  origin: string,
+  current: BrowserIdentityWorkspace | null | undefined,
+  publicWorkspace: BrowserIdentityWorkspace | null | undefined,
+): { name: string | null; logo: string | null } | null => {
+  if (!enabled) return null;
+  const authenticated = matchesBrowserOrigin(current, origin) ? current : null;
+  const published = matchesBrowserOrigin(publicWorkspace, origin) ? publicWorkspace : null;
+  // A freshly resolved public identity wins over a persisted identity of
+  // a different workspace (e.g. after a custom domain was reassigned).
+  const workspace = authenticated && (!published || authenticated.id === published.id)
+    ? authenticated : published;
+  if (!workspace) return null;
+  return {
+    name: workspace.displayName?.trim() || null,
+    logo: workspace.logo?.trim() || null,
+  };
+};
+
+// Do not use data/blob/other schemes or credential-bearing URLs for a tab
+// icon. Normal workspace image paths are first resolved by Twenty's helper.
+export const safeWorkspaceFaviconUrl = (
+  value: string | null | undefined,
+  origin: string,
+): string | null => {
+  if (!value) return null;
+  try {
+    const url = new URL(value, origin);
+    return (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.username && !url.password ? url.href : null;
+  } catch {
+    return null;
+  }
+};
