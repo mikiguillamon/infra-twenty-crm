@@ -142,8 +142,23 @@ test('only existing fingerprinted build assets receive immutable public cache he
   assert.equal(await response.text(),'export const x=1;');
   const etag=response.headers.get('etag');
   assert.ok(etag);
-  const conditional=await fetch(url,{headers:{'If-None-Match':etag}});
-  assert.equal(conditional.status,304);
+  // Undici fetch adds Cache-Control: no-cache and Pragma: no-cache
+  // automatically to requests with validators. Use raw HTTP to exercise
+  // a true conditional request without forcing a fresh representation.
+  const { get } = await import('node:http');
+  const conditional = await new Promise((resolve, reject) => {
+    const request = get(url, {headers: {'If-None-Match': etag}}, response => {
+      response.resume();
+      response.once('end', () => resolve(response.statusCode));
+      response.once('error', reject);
+    });
+    request.once('error', reject);
+  });
+  assert.equal(conditional, 304);
+  // A genuinely forced reload must still be allowed to receive a fresh body.
+  const forced = await fetch(url, {headers: {'If-None-Match': etag, 'Cache-Control': 'no-cache'}});
+  assert.equal(forced.status, 200);
+  assert.equal(await forced.text(), 'export const x=1;');
   const head=await fetch(url,{method:'HEAD'});
   assert.equal(head.status,200);
   assert.equal(await head.text(),'');
