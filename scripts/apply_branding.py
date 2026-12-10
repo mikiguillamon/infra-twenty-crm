@@ -202,11 +202,11 @@ REPLACEMENTS.update({Path(path): changes for path, changes in {
     "packages/twenty-server/src/main.ts": [
         [
             "import { AppModule } from './app.module';",
-            "import { AppModule } from './app.module';\nimport { serveWorkspaceBranding } from './engine/core-modules/workspace/serveWorkspaceBranding';"
+            "import { AppModule } from './app.module';\nimport { serveWorkspaceBranding } from './engine/core-modules/workspace/serveWorkspaceBranding';\nimport { createImmutableFrontendAssets } from './engine/core-modules/workspace/immutableFrontendAssets';\nimport { join } from 'node:path';"
         ],
         [
             "  applyCredentialedCors(app, twentyConfigService);",
-            "  applyCredentialedCors(app, twentyConfigService);\n  app.use('/jff-branding-managed', serveWorkspaceBranding);"
+            "  applyCredentialedCors(app, twentyConfigService);\n  app.use('/jff-branding-managed', serveWorkspaceBranding);\n  app.use('/assets', createImmutableFrontendAssets(join(__dirname, 'front')));"
         ]
     ],
     "packages/twenty-shared/src/types/SettingsPath.ts": [
@@ -397,6 +397,7 @@ def apply(source: Path) -> None:
         ("frontend", "WorkspaceBrandingConfig.ts"),
         ("backend", "sanitizeBrandingPng.ts"),
         ("backend", "serveWorkspaceBranding.ts"),
+        ("backend", "immutableFrontendAssets.ts"),
     ):
         overlay = (ROOT / "branding" / folder / filename).read_text(encoding="utf-8")
         target = source / SERVER / filename
