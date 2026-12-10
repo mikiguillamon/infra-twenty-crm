@@ -255,6 +255,88 @@ REPLACEMENTS.update({Path(path): changes for path, changes in {
     ]
 }.items()})
 
+# Workspace tab identity and spacious desktop main navigation.
+REPLACEMENTS.update({Path(path): changes for path, changes in {
+    "packages/twenty-front/src/modules/app/components/PageFavicon.tsx": [
+        [
+            "import { workspacePublicDataState } from '@/auth/states/workspacePublicDataState';\nimport { DEFAULT_WORKSPACE_LOGO } from '@/ui/navigation/navigation-drawer/constants/DefaultWorkspaceLogo';\nimport { Helmet } from '@dr.pogodin/react-helmet';\nimport { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';\nimport { getImageAbsoluteURI } from 'twenty-shared/utils';\nimport { REACT_APP_SERVER_BASE_URL } from '~/config';",
+            "import { Helmet } from '@dr.pogodin/react-helmet';\nimport { useWorkspaceBrowserIdentity } from '@/app/hooks/useWorkspaceBrowserIdentity';\n\nconst DEFAULT_BROWSER_FAVICON = '/images/icons/android/android-launchericon-48-48.png';"
+        ],
+        [
+            "  const workspacePublicData = useAtomStateValue(workspacePublicDataState);\n  return (\n    <Helmet>\n      <link\n        rel=\"icon\"\n        type=\"image/x-icon\"\n        href={\n          workspacePublicData?.logo\n            ? (getImageAbsoluteURI({\n                imageUrl: workspacePublicData.logo,\n                baseUrl: REACT_APP_SERVER_BASE_URL,\n              }) ?? DEFAULT_WORKSPACE_LOGO)\n            : DEFAULT_WORKSPACE_LOGO\n        }\n      />\n    </Helmet>\n  );",
+            "  const { favicon } = useWorkspaceBrowserIdentity();\n  return (\n    <Helmet>\n      <link rel=\"icon\" href={favicon ?? DEFAULT_BROWSER_FAVICON} />\n    </Helmet>\n  );"
+        ]
+    ],
+    "packages/twenty-front/src/modules/ui/utilities/page-title/components/PageTitle.tsx": [
+        [
+            "import { Helmet } from '@dr.pogodin/react-helmet';",
+            "import { Helmet } from '@dr.pogodin/react-helmet';\nimport { useWorkspaceBrowserIdentity } from '@/app/hooks/useWorkspaceBrowserIdentity';"
+        ],
+        [
+            "  const workspaceSurface = useWorkspaceSurface();",
+            "  const workspaceSurface = useWorkspaceSurface();\n  const { name: workspaceName } = useWorkspaceBrowserIdentity();"
+        ],
+        [
+            "      <title>{props.title}</title>",
+            "      <title>{workspaceName ?? props.title}</title>"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation/components/MainNavigationDrawerContent.tsx": [
+        [
+            "import { MainNavigationDrawerNavigationContent }",
+            "import { useIsNavigationDrawerContentExpanded } from '@/ui/navigation/navigation-drawer/hooks/useIsNavigationDrawerContentExpanded';\nimport { useIsMobile } from 'twenty-ui/utilities';\nimport { MainNavigationDrawerNavigationContent }"
+        ],
+        [
+            "  const activeNavigationDrawerMode = useActiveNavigationDrawerMode();",
+            "  const activeNavigationDrawerMode = useActiveNavigationDrawerMode();\n  const isMobile = useIsMobile();\n  const isExpanded = useIsNavigationDrawerContentExpanded();\n  const spaciousDesktopNavigation = !isMobile && isExpanded;"
+        ],
+        [
+            "        navigationContent={<MainNavigationDrawerNavigationContent />}",
+            "        navigationContent={\n          <div\n            data-jff-desktop-sidebar={spaciousDesktopNavigation ? 'true' : undefined}\n            style={{ display: 'contents' }}\n          >\n            <MainNavigationDrawerNavigationContent />\n          </div>\n        }"
+        ]
+    ],
+    "packages/twenty-front/src/modules/ui/navigation/navigation-drawer/components/NavigationDrawerItem.tsx": [
+        [
+            "  @media (max-width: ${MOBILE_VIEWPORT}px) {\n    height: ${NAVIGATION_DRAWER_COLLAPSED_BUTTON_SIZE}px;\n  }",
+            "  [data-jff-desktop-sidebar='true'] & {\n    border-radius: 8px;\n    height: 38px;\n    margin-block: 2px;\n    padding: 6px 8px;\n    width: 100%;\n\n    &[data-jff-subitem='true'] {\n      height: 34px;\n      margin-block: 2px 0;\n    }\n\n    &:focus-visible {\n      outline: 2px solid ${themeCssVariables.color.blue};\n      outline-offset: -2px;\n    }\n  }\n\n  @media (max-width: ${MOBILE_VIEWPORT}px) {\n    height: ${NAVIGATION_DRAWER_COLLAPSED_BUTTON_SIZE}px;\n  }"
+        ],
+        [
+            "  margin-right: ${themeCssVariables.spacing[2]};\n  position: relative;\n`;",
+            "  margin-right: ${themeCssVariables.spacing[2]};\n  position: relative;\n\n  [data-jff-desktop-sidebar='true'] & {\n    margin-right: 0;\n    margin-inline-end: 10px;\n    min-width: 20px;\n    min-height: 20px;\n\n    /* Resize the primary glyph only. Keep avatar and overlay badges intact. */\n    & > svg {\n      width: 18px;\n      height: 18px;\n    }\n  }\n`;"
+        ],
+        [
+            "          indentationLevel={indentationLevel}",
+            "          indentationLevel={indentationLevel}\n          data-jff-subitem={indentationLevel === 2 ? 'true' : undefined}"
+        ]
+    ],
+    "packages/twenty-front/src/modules/ui/navigation/navigation-drawer/components/NavigationDrawerSectionTitle.tsx": [
+        [
+            "  &:hover {\n    background-color:",
+            "  [data-jff-desktop-sidebar='true'] & {\n    padding-inline: 8px 4px;\n    padding-block: 4px;\n    border-radius: 8px;\n  }\n\n  &:hover {\n    background-color:"
+        ],
+        [
+            "  font-size: 11px;\n  font-weight: var(--t-font-weight-semi-bold);",
+            "  font-size: 11px;\n  font-weight: var(--t-font-weight-semi-bold);\n\n  [data-jff-desktop-sidebar='true'] & {\n    font-size: 12px;\n  }"
+        ]
+    ],
+    "packages/twenty-front/src/modules/navigation/components/MainNavigationDrawerScrollableItems.tsx": [
+        [
+            "  gap: ${themeCssVariables.spacing[3]};",
+            "  gap: ${themeCssVariables.spacing[3]};\n\n  [data-jff-desktop-sidebar='true'] & {\n    gap: ${themeCssVariables.spacing[5]};\n  }"
+        ]
+    ],
+    "packages/twenty-front/src/modules/ui/navigation/navigation-drawer/components/NavigationDrawerItemBreadcrumb.tsx": [
+        [
+            "  [data-dnd-dragging] & {",
+            "  [data-jff-desktop-sidebar='true'] & {\n    height: 34px;\n    margin-inline-start: 10px;\n  }\n\n  [data-dnd-dragging] & {"
+        ],
+        [
+            "  height: 14px;\n\n  position: absolute;",
+            "  height: 14px;\n\n  [data-jff-desktop-sidebar='true'] & {\n    height: 17px;\n  }\n\n  position: absolute;"
+        ]
+    ]
+}.items()})
+
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:
         return text
@@ -299,6 +381,7 @@ def apply(source: Path) -> None:
     planned[target] = overlay
 
     for filename, relative in (
+        ("useWorkspaceBrowserIdentity.ts", FRONT / "modules/app/hooks"),
         ("SettingsWorkspaceBranding.tsx", FRONT / "pages/settings/general"),
         ("JffMobileNavigation.tsx", FRONT / "modules/navigation/components"),
     ):
