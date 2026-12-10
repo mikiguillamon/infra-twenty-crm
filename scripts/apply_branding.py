@@ -202,11 +202,11 @@ REPLACEMENTS.update({Path(path): changes for path, changes in {
     "packages/twenty-server/src/main.ts": [
         [
             "import { AppModule } from './app.module';",
-            "import { AppModule } from './app.module';\nimport { serveWorkspaceBranding } from './engine/core-modules/workspace/serveWorkspaceBranding';\nimport { createImmutableFrontendAssets } from './engine/core-modules/workspace/immutableFrontendAssets';\nimport { join } from 'node:path';\nimport { createImmutableFrontendAssets } from './engine/core-modules/workspace/immutableFrontendAssets';\nimport { join } from 'node:path';"
+            "import { AppModule } from './app.module';\nimport { serveWorkspaceBranding } from './engine/core-modules/workspace/serveWorkspaceBranding';\nimport { createImmutableFrontendAssets } from './engine/core-modules/workspace/immutableFrontendAssets';\nimport { join } from 'node:path';"
         ],
         [
             "  applyCredentialedCors(app, twentyConfigService);",
-            "  applyCredentialedCors(app, twentyConfigService);\n  app.use('/jff-branding-managed', serveWorkspaceBranding);\n  app.use('/assets', createImmutableFrontendAssets(join(__dirname, 'front')));\n  app.use('/assets', createImmutableFrontendAssets(join(__dirname, 'front')));"
+            "  applyCredentialedCors(app, twentyConfigService);\n  app.use('/jff-branding-managed', serveWorkspaceBranding);\n  app.use('/assets', createImmutableFrontendAssets(join(__dirname, 'front')));"
         ]
     ],
     "packages/twenty-shared/src/types/SettingsPath.ts": [
@@ -367,6 +367,36 @@ REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/navigation-menu-
     ]
 ])
 
+# Defer unused route payload and emit a bundle manifest for CI.
+REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/app/hooks/useCreateWorkspaceAppRouter.tsx"), []).extend([
+    [
+        "import { DefaultLayout } from '@/app/components/DefaultLayout';\nimport { MainAppLayoutWithSidePanel } from '@/app/components/MainAppLayoutWithSidePanel';",
+        "import { UserOrMetadataLoader } from '~/loading/components/UserOrMetadataLoader';"
+    ],
+    [
+        "const SignInUp = lazy(() =>",
+        "// Both layout imports start together once the metadata gate admits a main route.\nconst loadJffWorkspaceLayouts = () => Promise.all([\n  import('@/app/components/DefaultLayout'),\n  import('@/app/components/MainAppLayoutWithSidePanel'),\n]);\nconst DefaultLayout = lazy(() => loadJffWorkspaceLayouts().then(([module]) => ({\n  default: module.DefaultLayout,\n})));\nconst MainAppLayoutWithSidePanel = lazy(() => loadJffWorkspaceLayouts().then(([, module]) => ({\n  default: module.MainAppLayoutWithSidePanel,\n})));\n\nconst SignInUp = lazy(() =>"
+    ],
+    [
+        "                  element: <DefaultLayout />,",
+        "                  element: <LazyRoute fallback={<UserOrMetadataLoader />}><DefaultLayout /></LazyRoute>,"
+    ],
+    [
+        "                      element: <MainAppLayoutWithSidePanel />,",
+        "                      element: <LazyRoute><MainAppLayoutWithSidePanel /></LazyRoute>,"
+    ],
+    [
+        "                  element: <OnboardingTransitionOutlet />,\n                  loader: preloadOnboardingPages,",
+        "                  element: <OnboardingTransitionOutlet />,\n                  // Avoid loading six onboarding pages for returning users on /welcome."
+    ]
+])
+REPLACEMENTS.setdefault(Path("packages/twenty-front/vite.config.ts"), []).extend([
+    [
+        "      outDir: 'build',",
+        "      outDir: 'build',\n      // Record the real static/dynamic graph for reproducible CI comparisons.\n      manifest: true,"
+    ]
+])
+
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:
         return text
@@ -397,7 +427,6 @@ def apply(source: Path) -> None:
         ("frontend", "WorkspaceBrandingConfig.ts"),
         ("backend", "sanitizeBrandingPng.ts"),
         ("backend", "serveWorkspaceBranding.ts"),
-        ("backend", "immutableFrontendAssets.ts"),
         ("backend", "immutableFrontendAssets.ts"),
     ):
         overlay = (ROOT / "branding" / folder / filename).read_text(encoding="utf-8")
