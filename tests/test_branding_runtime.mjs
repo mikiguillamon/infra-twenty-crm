@@ -118,3 +118,39 @@ test('rejects symlinks, never follows path traversal and leaves no partial write
   assert.equal(JSON.parse(await store.read(A)).title, 'Safe replacement');
   assert.equal(parseBrandingDocument({schemaVersion:1,mobileCardStyle:'url(evil)'}),null);
 });
+
+test('only existing fingerprinted build assets receive immutable public cache headers', async t => {
+  const {createImmutableFrontendAssets,isImmutableFrontendAsset} = require(root + '/immutableFrontendAssets.js');
+  const express = createRequire(root + '/immutableFrontendAssets.js')('express');
+  const folder = await mkdtemp(join(tmpdir(),'jff-assets-'));
+  t.after(()=>rm(folder,{recursive:true,force:true}));
+  await mkdir(join(folder,'assets'));
+  await writeFile(join(folder,'assets','index-Abcd1234.js'),'export const x=1;');
+  await writeFile(join(folder,'assets','private.json'),'{}');
+  const app=express();
+  app.use('/assets',createImmutableFrontendAssets(folder));
+  app.use((req,res)=>res.set('Cache-Control','no-store').status(404).end());
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  await new Promise(resolve=>server.once('listening',resolve));
+  const origin='http://127.0.0.1:'+server.address().port;
+  const url=origin+'/assets/index-Abcd1234.js';
+  const response=await fetch(url);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'public, max-age=31536000, immutable');
+  assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+  assert.equal(await response.text(),'export const x=1;');
+  const etag=response.headers.get('etag');
+  assert.ok(etag);
+  const conditional=await fetch(url,{headers:{'If-None-Match':etag}});
+  assert.equal(conditional.status,304);
+  const head=await fetch(url,{method:'HEAD'});
+  assert.equal(head.status,200);
+  assert.equal(await head.text(),'');
+  for(const path of ['/assets/private.json','/assets/index.html','/assets/missing-Abcd1234.js','/assets/index-Abcd1234.js.map','/metadata','/jff-branding-managed/a.json']){
+    const r=await fetch(origin+path);
+    assert.equal(r.status,404);
+    assert.equal(r.headers.get('cache-control'),'no-store');
+  }
+  for(const path of ['/../secret-Abcd1234.js','/nested/index-Abcd1234.js','/file.js','/file-Abcd1234.json'])assert.equal(isImmutableFrontendAsset(path),false);
+});
