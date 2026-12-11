@@ -76,6 +76,21 @@ class BrandingOverlayTests(unittest.TestCase):
                 (root / branding.COMPONENT).read_text(), "existing upstream component"
             )
 
+    def test_side_panel_content_loads_only_when_its_shell_requests_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            branding.apply(root)
+            modules = root / branding.FRONT / "modules"
+            desktop = (modules / "side-panel/components/SidePanelForDesktop.tsx").read_text()
+            mobile = (modules / "command-menu/components/CommandMenuForMobile.tsx").read_text()
+            lazy_router = (modules / "side-panel/components/LazySidePanelRouter.tsx").read_text()
+            self.assertIn("{shouldShowContent && <LazySidePanelRouter />}", desktop)
+            self.assertIn("<LazySidePanelRouter />", mobile)
+            self.assertNotIn("import { SidePanelRouter }", desktop + mobile)
+            self.assertIn("import('@/side-panel/components/SidePanelRouter')", lazy_router)
+            self.assertIn("<LazyRoute>", lazy_router)
+
 
 if __name__ == "__main__":
     unittest.main()

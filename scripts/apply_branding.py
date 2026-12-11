@@ -397,6 +397,24 @@ REPLACEMENTS.setdefault(Path("packages/twenty-front/vite.config.ts"), []).extend
     ]
 ])
 
+# Both side-panel shells already render their content only when the panel opens.
+# Keep the shells synchronous and defer the router and its page registry until then.
+for panel, content in (
+    ("side-panel/components/SidePanelForDesktop.tsx", "{shouldShowContent && <SidePanelRouter />}"),
+    ("command-menu/components/CommandMenuForMobile.tsx", "<SidePanelRouter />"),
+):
+    REPLACEMENTS.setdefault(FRONT / "modules" / panel, []).extend([
+        [
+            "import { SidePanelRouter } from '@/side-panel/components/SidePanelRouter';",
+            "import { LazySidePanelRouter } from '@/side-panel/components/LazySidePanelRouter';",
+        ],
+        [content, content.replace("<SidePanelRouter />", "<LazySidePanelRouter />")],
+    ])
+REPLACEMENTS.setdefault(FRONT / "modules/side-panel/components/__tests__/SidePanelForDesktop.test.tsx", []).append([
+    "jest.mock('@/side-panel/components/SidePanelRouter', () => ({\n  SidePanelRouter:",
+    "jest.mock('@/side-panel/components/LazySidePanelRouter', () => ({\n  LazySidePanelRouter:",
+])
+
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:
         return text
@@ -445,6 +463,7 @@ def apply(source: Path) -> None:
         ("useWorkspaceBrowserIdentity.ts", FRONT / "modules/app/hooks"),
         ("SettingsWorkspaceBranding.tsx", FRONT / "pages/settings/general"),
         ("JffMobileNavigation.tsx", FRONT / "modules/navigation/components"),
+        ("LazySidePanelRouter.tsx", FRONT / "modules/side-panel/components"),
     ):
         target = source / relative / filename
         overlay = (ROOT / "branding/frontend" / filename).read_text(encoding="utf-8")
