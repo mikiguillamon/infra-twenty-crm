@@ -1,4 +1,5 @@
 import importlib.util
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,6 +91,51 @@ class BrandingOverlayTests(unittest.TestCase):
             self.assertNotIn("import { SidePanelRouter }", desktop + mobile)
             self.assertIn("import('@/side-panel/components/SidePanelRouter')", lazy_router)
             self.assertIn("<LazyRoute>", lazy_router)
+
+    def test_widget_modules_are_deferred_without_replacing_the_dispatcher(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            widgets = root / branding.WIDGETS
+            renderer = widgets / "WidgetContentRenderer.tsx"
+            original = renderer.read_text()
+            dispatcher = "\nexport const WidgetContentRenderer = ({ widget }) => <TestWidget widget={widget} />;"
+            renderer.write_text(original + dispatcher)
+            branding.apply(root)
+            patched = renderer.read_text()
+            self.assertTrue(patched.endswith(dispatcher))
+            imports = r"import \{ (\w+) \} from '(@/page-layout/widgets/[^']+)';"
+            modules = dict(re.findall(imports, original))
+            eager = dict(re.findall(imports, patched))
+            self.assertEqual(set(eager), {
+                "FrontComponentWidgetRenderer", "FieldRichTextWidgetRenderer",
+                "StandaloneRichTextWidgetRenderer", "IframeWidget",
+            })
+            self.assertEqual(len(modules), 22)
+            self.assertEqual(patched.count(" = lazy("), len(modules) - len(eager))
+            for name, path in modules.items():
+                if name in eager:
+                    self.assertEqual(eager[name], path)
+                else:
+                    self.assertIn(f"const {name} = lazy(() =>\n  import('{path}').then("
+                                  f"(module) => ({{ default: module.{name} }})),", patched)
+            shell = (widgets / "WidgetCardShell.tsx").read_text()
+            self.assertIn("<Suspense fallback={<WidgetSkeletonLoader />}>", shell)
+            self.assertLess(shell.index("<Suspense"), shell.index("<WidgetContentRenderer"))
+            self.assertLess(shell.index("<WidgetContentRenderer"), shell.index("</Suspense>"))
+
+    def test_unknown_widget_import_aborts_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            renderer = root / branding.WIDGETS / "WidgetContentRenderer.tsx"
+            renderer.write_text(renderer.read_text().replace("GraphWidgetRenderer", "NewGraph"))
+            shell = root / branding.WIDGETS / "WidgetCardShell.tsx"
+            original = shell.read_text()
+            with self.assertRaisesRegex(ValueError, "WidgetContentRenderer.tsx"):
+                branding.apply(root)
+            self.assertEqual(shell.read_text(), original)
+            self.assertFalse((root / branding.COMPONENT).exists())
 
 
 if __name__ == "__main__":
