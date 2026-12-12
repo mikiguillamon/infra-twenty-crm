@@ -47,8 +47,10 @@ const loadBranding = async (
   const workspacePath = CONFIG_ROOT + '/workspaces/' + hostname + '.json';
 
   if (surface === 'login') {
-    const [defaults, workspace, document] = await Promise.all([read(defaultsPath), read(workspacePath), managed]);
-    return resolveWorkspaceBranding(defaults, parseBrandingDocument(document) ? document : workspace);
+    // Keep legacy reads parallel, but a slow hostname file cannot override a managed document.
+    const workspace = read(workspacePath);
+    const [defaults, document] = await Promise.all([read(defaultsPath), managed]);
+    return resolveWorkspaceBranding(defaults, parseBrandingDocument(document) ? document : await workspace);
   }
 
   // The settings editor publishes all four navigation fields together.
@@ -91,7 +93,7 @@ export const useWorkspaceBrandingState = (
     // On slow reloads the last confirmed cards remain usable. A cached list
     // must never appear while a fresh cards configuration could still arrive.
     const fallback = previous?.mobileNavigation === 'cards'
-      ? window.setTimeout(() => setResolved({ hostname, id, config: previous }), 1500)
+      ? window.setTimeout(() => setResolved({ hostname, id, config: previous }), 150)
       : undefined;
     void loadBranding(hostname, id, signal, surface).catch(() => null).then(config => {
       window.clearTimeout(fallback);

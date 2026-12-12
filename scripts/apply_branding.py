@@ -442,6 +442,16 @@ REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/app/hooks/useCre
     ]
 ])
 REPLACEMENTS.setdefault(Path("packages/twenty-front/vite.config.ts"), []).extend([
+    (
+        "        output: {\n          plugins: [",
+        '''        output: {
+          // Collapse only the dependencies already required by index.html.
+          // Keep routes, the side panel and optional widgets outside this group.
+          codeSplitting: {
+            groups: [{ name: 'startup', tags: ['$initial'] }],
+          },
+          plugins: [''',
+    ),
     [
         "      outDir: 'build',",
         "      outDir: 'build',\n      // Record the real static/dynamic graph for reproducible CI comparisons.\n      manifest: true,"
@@ -465,6 +475,75 @@ REPLACEMENTS.setdefault(FRONT / "modules/side-panel/components/__tests__/SidePan
     "jest.mock('@/side-panel/components/SidePanelRouter', () => ({\n  SidePanelRouter:",
     "jest.mock('@/side-panel/components/LazySidePanelRouter', () => ({\n  LazySidePanelRouter:",
 ])
+
+# Twenty 2.50 imports every widget before it knows which ones a page uses.
+# Keep the switch, props, permissions and error boundary from upstream. Each
+# native widget gets one shared lazy component, not a new one per render.
+WIDGETS = FRONT / "modules/page-layout/widgets/components"
+WIDGET_MODULES = (
+    ("calendar", "CalendarWidget"),
+    ("call-recording", "CallRecordingWidget"),
+    ("chat", "ChatWidget"),
+    ("chat-threads", "ChatThreadsWidget"),
+    ("email-thread", "EmailThreadWidget"),
+    ("emails", "EmailWidget"),
+    ("field-rich-text", "FieldRichTextWidgetRenderer"),
+    ("field", "FieldWidget"),
+    ("fields", "FieldsWidget"),
+    ("files", "FileWidget"),
+    ("front-component", "FrontComponentWidgetRenderer"),
+    ("graph", "GraphWidgetRenderer"),
+    ("iframe", "IframeWidget"),
+    ("message-campaign", "MessageCampaignBodyWidget"),
+    ("notes", "NoteWidget"),
+    ("standalone-rich-text", "StandaloneRichTextWidgetRenderer"),
+    ("tasks", "TaskWidget"),
+    ("timeline", "TimelineWidget"),
+    ("workflow", "WorkflowRunWidget"),
+    ("workflow", "WorkflowVersionWidget"),
+    ("record-table", "RecordTableWidgetRenderer"),
+    ("workflow", "WorkflowWidget"),
+)
+
+
+def widget_imports():
+    original, eager, deferred = [], [], []
+    for folder, name in WIDGET_MODULES:
+        module = f"@/page-layout/widgets/{folder}/components/{name}"
+        statement = f"import {{ {name} }} from '{module}';"
+        original.append(statement)
+        # Front components and rich text already load their content lazily.
+        # An iframe has no heavy dependencies to defer.
+        if folder in ("front-component", "field-rich-text", "standalone-rich-text", "iframe"):
+            eager.append(statement)
+        else:
+            deferred.append(
+                f"const {name} = lazy(() =>\n"
+                f"  import('{module}').then((module) => ({{ default: module.{name} }})),\n"
+                ");"
+            )
+    widget_type = "import { WidgetType } from '~/generated-metadata/graphql';"
+    return (
+        "\n".join([*original, widget_type]),
+        "\n".join(["import { lazy } from 'react';", *eager, widget_type, "", *deferred]),
+    )
+
+
+REPLACEMENTS[WIDGETS / "WidgetContentRenderer.tsx"] = [widget_imports()]
+REPLACEMENTS[WIDGETS / "WidgetCardShell.tsx"] = [
+    (
+        "import { type MouseEvent } from 'react';",
+        "import { Suspense, type MouseEvent } from 'react';\n"
+        "import { WidgetSkeletonLoader } from '@/page-layout/widgets/components/WidgetSkeletonLoader';",
+    ),
+    (
+        "              <WidgetContentRenderer widget={widget} />",
+        "              <Suspense fallback={<WidgetSkeletonLoader />}>\n"
+        "                <WidgetContentRenderer widget={widget} />\n"
+        "              </Suspense>",
+    ),
+]
+
 
 def replace_once(text: str, old: str, new: str, path: Path) -> str:
     if text.count(new) == 1:

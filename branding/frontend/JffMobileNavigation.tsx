@@ -1,6 +1,6 @@
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { NavigationMenuItemType } from 'twenty-shared/types';
 import { isSafeInternalPath } from 'twenty-shared/utils';
 import { getIconTileColorShades } from 'twenty-ui/components/data-display';
@@ -125,13 +125,18 @@ const isWebLink = (value: string): boolean => {
   } catch { return false; }
 };
 const splitItems = (items: NavigationMenuItem[]) => {
+  const topLevelItems: NavigationMenuItem[] = [];
   const folderChildrenById = new Map<string, NavigationMenuItem[]>();
   for (const item of items) {
-    if (item.folderId) {
-      folderChildrenById.set(item.folderId, [...(folderChildrenById.get(item.folderId) ?? []), item]);
+    if (!item.folderId) {
+      topLevelItems.push(item);
+      continue;
     }
+    const children = folderChildrenById.get(item.folderId);
+    if (children) children.push(item);
+    else folderChildrenById.set(item.folderId, [item]);
   }
-  return {topLevelItems: items.filter(item => !item.folderId), folderChildrenById};
+  return { topLevelItems, folderChildrenById };
 };
 
 export const JffMobileNavigation = ({config, preview = false}: {config: WorkspaceBrandingConfig; preview?: boolean}) => {
@@ -144,8 +149,10 @@ export const JffMobileNavigation = ({config, preview = false}: {config: Workspac
   const {getIcon} = useIcons();
   const workspaceItems = useNavigationMenuItemSectionItems();
   const {navigationMenuItemsSorted} = useSortedNavigationMenuItems();
-  const workspace = useReadableNavigationMenuItems(splitItems(workspaceItems));
-  const favorites = useReadableNavigationMenuItems(splitItems(navigationMenuItemsSorted));
+  const workspaceGroups = useMemo(() => splitItems(workspaceItems), [workspaceItems]);
+  const favoriteGroups = useMemo(() => splitItems(navigationMenuItemsSorted), [navigationMenuItemsSorted]);
+  const workspace = useReadableNavigationMenuItems(workspaceGroups);
+  const favorites = useReadableNavigationMenuItems(favoriteGroups);
   const [folderId, setFolderId] = useState<string | null>(null);
   const [manageFavorites, setManageFavorites] = useState(false);
   const folder = [...workspace.filteredTopLevelItems, ...favorites.filteredTopLevelItems].find(item => item.id === folderId && item.type === NavigationMenuItemType.FOLDER);
