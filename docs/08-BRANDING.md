@@ -4,6 +4,35 @@ Twenty Branding is a frontend-only overlay on the exact official Twenty
 release in `branding/upstream.json`. The backend, workers, database, auth forms
 and authentication providers remain upstream.
 
+## Mobile navigation in v2.50.0-branding.9
+
+The mobile home waits for a valid workspace ID. While Twenty refreshes the
+session, a restored workspace can supply the ID if its URL matches the
+current origin. Desktop navigation and layout editing keep their native
+behaviour. Login still renders immediately with a two-second request limit.
+
+Mobile home reads the managed workspace document first. A complete mobile
+configuration needs only that request. A missing document (404) allows the
+hostname override and instance defaults. An explicit reset inherits instance
+defaults only. A timeout, connection error, 408, 429, 5xx or unexpected HTML
+response permits one retry per affected file within a shared five-second
+budget.
+
+The tab remembers the last confirmed layout, column count, card size and
+card style in session storage, scoped to the origin and workspace ID. It
+keeps no menu items, permissions, credentials or login text. During a slow
+refresh, previous cards can appear after 1.5 seconds while the network check
+continues. A cached list is never shown ahead of a pending result. If no
+confirmed layout is available after a network failure, the user can retry or
+open the native list for this visit. Reconnecting triggers another check.
+
+For a smoke test, open a cards workspace at phone width, reload several
+times, then interrupt the first managed request. The list should never flash
+before cards. Repeat with a second workspace set to list, a reset, and a
+cold offline load. Verify the retry and list actions and the desktop drawer.
+Build and publish the new web image before selecting its suffix in Coolify.
+The worker, stored configuration and upstream version remain unchanged.
+
 ## Release 2 (v2.50.0-branding.2)
 
 The workspace login keeps the automatic large logo and initials fallback

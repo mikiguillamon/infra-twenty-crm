@@ -11,6 +11,7 @@ import { StyledAuthContent } from '@/auth/components/StyledAuthContent';
 import { WorkspaceLoginFrame, WorkspaceLoginSubtitle } from '@/auth/sign-in-up/components/WorkspaceLoginFrame';
 import { WorkspaceLoginLogo } from '@/auth/sign-in-up/components/WorkspaceLoginLogo';
 import { DEFAULT_WORKSPACE_BRANDING, parseBrandingDocument, type WorkspaceBrandingConfig } from '@/auth/sign-in-up/components/WorkspaceBrandingConfig';
+import { rememberMobileNavigation } from '@/auth/sign-in-up/components/useWorkspaceBranding';
 import { Section } from 'twenty-ui/components/layout';
 import { JffMobileNavigation } from '@/navigation/components/JffMobileNavigation';
 import { themeCssVariables } from 'twenty-ui/theme';
@@ -191,6 +192,7 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
       const raw = reset ? data?.resetWorkspaceBranding : data?.updateWorkspaceBranding;
       if (!raw) throw new Error('Missing configuration');
       const value = decode(raw);
+      rememberMobileNavigation(workspaceId, value);
       setSaved(value); setDraft(value); setPng(null);
       setMessage(reset ? 'Configuración restaurada.' : 'Personalización publicada.');
     } catch { setError('No se han podido publicar los cambios. Se conserva tu borrador.'); }

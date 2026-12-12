@@ -11,7 +11,10 @@ import {
   getMobileNavigationRenderMode,
   resolveWorkspaceBrowserIdentity,
   safeWorkspaceFaviconUrl,
+  mobileNavigationSnapshot,
+  mobileBrandingWorkspaceId,
 } from '../branding/frontend/WorkspaceBrandingConfig.ts';
+import { readBrandingDocument, UNAVAILABLE } from '../branding/frontend/readBrandingDocument.ts';
 
 test('safe defaults and precedence, including explicit null and false', () => {
   assert.deepEqual(resolveWorkspaceBranding(null, null), DEFAULT_WORKSPACE_BRANDING);
@@ -135,4 +138,123 @@ test('favicon only accepts safe web URLs and preserves signed image query parame
   for (const invalid of [null,'','javascript:alert(1)','data:image/svg+xml,<svg/>','blob:example','file:///tmp/logo','https://user:pass@example.invalid/logo.png']) {
     assert.equal(safeWorkspaceFaviconUrl(invalid,origin),null);
   }
+});
+
+test('temporary or malformed workspace ids cannot select the native list during hydration', () => {
+  const state = getWorkspaceBrandingLoadState(false, 'example.org', null, null);
+  for (const id of ['default-workspace', 'pending', '../other', '']) {
+    assert.equal(getMobileNavigationRenderMode(id, false, state), 'loading');
+  }
+});
+
+test('mobile branding retries a transient response without turning it into a missing document', async t => {
+  const controller = new AbortController();
+  const cards = {schemaVersion: 1, mobileNavigation: 'cards'};
+  const path = '/jff-branding-managed/12345678-1234-4234-8234-123456789abc.json';
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => ++calls === 1
+    ? new Response(null, {status: 503})
+    : Response.json(cards));
+  assert.deepEqual(await readBrandingDocument(path, controller.signal, 'navigation'), cards);
+  assert.equal(calls, 2);
+});
+
+test('missing documents and login failures do not trigger retries', async t => {
+  const signal = new AbortController().signal;
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async path => {
+    ++calls;
+    return new Response(null, {status: path === '/missing' ? 404 : 503});
+  });
+  assert.equal(await readBrandingDocument('/missing', signal, 'navigation'), null);
+  assert.equal(await readBrandingDocument('/login', signal, 'login'), UNAVAILABLE);
+  assert.equal(calls, 2);
+});
+
+test('an aborted navigation cannot retry or publish a stale request', async t => {
+  const controller = new AbortController();
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    ++calls;
+    controller.abort();
+    throw new Error('interrupted');
+  });
+  assert.equal(await readBrandingDocument('/interrupted', controller.signal, 'navigation'), UNAVAILABLE);
+  assert.equal(calls, 1);
+});
+
+test('the per-tab fallback stores only validated public navigation fields', () => {
+  const config = resolveWorkspaceBranding(null, {
+    schemaVersion: 1, title: 'Private to the login screen', mobileNavigation: 'cards',
+    mobileCardSize: 'small', mobileCardStyle: 'colored', mobileColumns: 3,
+  });
+  const expected = {
+    schemaVersion: 1, mobileNavigation: 'cards', mobileCardSize: 'small',
+    mobileCardStyle: 'colored', mobileColumns: 3,
+  };
+  assert.deepEqual(mobileNavigationSnapshot(config), expected);
+  assert.deepEqual(resolveWorkspaceBranding(null, expected), {...config, title: null});
+  assert.equal(parseBrandingDocument({...expected, mobileCardStyle: 'unsupported'}), null);
+});
+
+test('invalid or oversized branding cannot shadow a valid lower level', async t => {
+  const signal = new AbortController().signal;
+  t.mock.method(globalThis, 'fetch', async path =>
+    new Response(path === '/invalid' ? '{' : ' '.repeat(16384) + '{}', {
+      headers: {'Content-Type': 'application/json'},
+    }));
+  for (const path of ['/invalid', '/too-large']) {
+    assert.equal(await readBrandingDocument(path, signal, 'navigation'), null);
+  }
+});
+
+test('persistent network failure is bounded independently of a missing document', async t => {
+  const controller = new AbortController();
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    ++calls;
+    throw new TypeError('network connection lost');
+  });
+  assert.equal(await readBrandingDocument('/offline', controller.signal, 'navigation'), UNAVAILABLE);
+  assert.equal(calls, 2);
+});
+
+test('an HTML response during application startup cannot select or persist the list', async t => {
+  const expected = {schemaVersion: 1, mobileNavigation: 'cards'};
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => ++calls === 1
+    ? new Response('<!doctype html>', {headers: {'Content-Type': 'text/html'}})
+    : Response.json(expected));
+  assert.deepEqual(await readBrandingDocument('/managed', new AbortController().signal, 'navigation'), expected);
+});
+
+test('legacy lookups cannot extend an exhausted navigation deadline', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({schemaVersion: 1}));
+  assert.equal(await readBrandingDocument('/defaults.json', new AbortController().signal, 'navigation', Date.now() - 10), UNAVAILABLE);
+});
+
+test('a persisted workspace may resolve mobile branding early only for its own origin', () => {
+  const id = '12345678-1234-4234-8234-123456789abc';
+  const origin = 'https://one.example.org';
+  const workspace = {id, workspaceUrls: {customUrl: origin}};
+  const other = 'https://two.example.org';
+  assert.equal(mobileBrandingWorkspaceId(origin, workspace, false), id);
+  assert.equal(mobileBrandingWorkspaceId(other, workspace, false), undefined);
+  assert.equal(mobileBrandingWorkspaceId(other, workspace, true), id);
+  assert.equal(mobileBrandingWorkspaceId(origin, null, false), undefined);
+  assert.equal(mobileBrandingWorkspaceId(origin, {id:'default-workspace'}, true), undefined);
+});
+
+test('a cold outage cannot silently commit the default list before connectivity returns', () => {
+  const id = '12345678-1234-4234-8234-123456789abc';
+  const hostname = 'workspace.example.org';
+  const failed = getWorkspaceBrandingLoadState(true, hostname, id, {
+    hostname, id, config: DEFAULT_WORKSPACE_BRANDING, unavailable: true,
+  });
+  assert.equal(getMobileNavigationRenderMode(id, false, failed), 'unavailable');
+  assert.equal(getMobileNavigationRenderMode(id, true, failed), 'list');
+  assert.equal(getMobileNavigationRenderMode(id, false,
+    getWorkspaceBrandingLoadState(true, 'another.example.org', id, {
+      hostname, id, config: DEFAULT_WORKSPACE_BRANDING, unavailable: true,
+    })), 'loading');
 });
