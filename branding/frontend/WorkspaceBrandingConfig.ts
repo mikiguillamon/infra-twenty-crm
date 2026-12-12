@@ -159,11 +159,13 @@ export type ResolvedWorkspaceBranding = {
   hostname: string;
   id: string | null;
   config: WorkspaceBrandingConfig;
+  unavailable?: boolean;
 };
 
 export type WorkspaceBrandingLoadState = {
   config: WorkspaceBrandingConfig;
   isLoading: boolean;
+  unavailable?: boolean;
 };
 
 export const getWorkspaceBrandingLoadState = (
@@ -177,20 +179,30 @@ export const getWorkspaceBrandingLoadState = (
   }
 
   if (resolved?.hostname === hostname && resolved.id === id) {
-    return { config: resolved.config, isLoading: false };
+    return { config: resolved.config, isLoading: false, unavailable: resolved.unavailable };
   }
 
   return { config: DEFAULT_WORKSPACE_BRANDING, isLoading: true };
 };
 
+export const normalizeBrandingWorkspaceId = (id?: string | null): string | null =>
+  id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+    ? id.toLowerCase() : null;
+
+export const mobileNavigationSnapshot = ({
+  mobileNavigation, mobileCardSize, mobileCardStyle, mobileColumns,
+}: WorkspaceBrandingConfig) => ({
+  schemaVersion: 1, mobileNavigation, mobileCardSize, mobileCardStyle, mobileColumns,
+});
+
 export const getMobileNavigationRenderMode = (
   workspaceId: string | null | undefined,
   editing: boolean,
   branding: WorkspaceBrandingLoadState,
-): 'loading' | 'list' | 'cards' => {
+): 'loading' | 'unavailable' | 'list' | 'cards' => {
   if (editing) return 'list';
-  if (!workspaceId || branding.isLoading) return 'loading';
-  return branding.config.mobileNavigation;
+  if (!normalizeBrandingWorkspaceId(workspaceId) || branding.isLoading) return 'loading';
+  return branding.unavailable ? 'unavailable' : branding.config.mobileNavigation;
 };
 
 // Browser identity is scoped to the current workspace origin, not merely
@@ -222,6 +234,16 @@ const matchesBrowserOrigin = (
       }
     });
 };
+
+// Twenty restores currentWorkspaceState before GetCurrentUser completes.
+// A verified current origin also works when that background refresh fails.
+export const mobileBrandingWorkspaceId = (
+  origin: string,
+  workspace: BrowserIdentityWorkspace | null | undefined,
+  currentUserLoaded: boolean,
+): string | undefined =>
+  currentUserLoaded || matchesBrowserOrigin(workspace, origin)
+    ? normalizeBrandingWorkspaceId(workspace?.id) ?? undefined : undefined;
 
 export const resolveWorkspaceBrowserIdentity = (
   enabled: boolean,

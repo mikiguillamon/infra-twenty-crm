@@ -2,93 +2,125 @@ import { useEffect, useState } from 'react';
 import {
   DEFAULT_WORKSPACE_BRANDING,
   getWorkspaceBrandingLoadState,
-  type ResolvedWorkspaceBranding,
-  type WorkspaceBrandingLoadState,
+  mobileNavigationSnapshot,
   normalizeBrandingHostname,
-  resolveWorkspaceBranding,
+  normalizeBrandingWorkspaceId,
   parseBrandingDocument,
+  resolveWorkspaceBranding,
+  type ResolvedWorkspaceBranding,
   type WorkspaceBrandingConfig,
 } from '@/auth/sign-in-up/components/WorkspaceBrandingConfig';
+import {
+  readBrandingDocument, UNAVAILABLE, type BrandingSurface,
+} from '@/auth/sign-in-up/components/readBrandingDocument';
 
-const MAX_CONFIG_BYTES = 16 * 1024;
 const CONFIG_ROOT = '/jff-branding';
+const navigationKey = (id: string) => 'jff:mobile-navigation:v1:' + id.toLowerCase();
 
-const readConfig = async (path: string, signal: AbortSignal): Promise<unknown> => {
+// Scoped by browser tab, origin and workspace. Never persist login copy,
+// workspace data, navigation items or permissions. Revalidate on every mount.
+export const rememberMobileNavigation = (id: string, config: WorkspaceBrandingConfig) => {
   try {
-    const response = await fetch(path, {
-      method: 'GET',
-      credentials: 'omit',
-      cache: 'no-store',
-      redirect: 'error',
-      referrerPolicy: 'no-referrer',
-      signal,
-      headers: { Accept: 'application/json' },
-    });
-    if (!response.ok || !response.headers.get('content-type')?.toLowerCase().includes('application/json')) {
-      await response.body?.cancel();
-      return null;
-    }
-    const reader = response.body?.getReader();
-    if (!reader) return null;
-    const decoder = new TextDecoder('utf-8', { fatal: true });
-    let text = '';
-    let bytes = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        bytes += value.byteLength;
-        if (bytes > MAX_CONFIG_BYTES) {
-          await reader.cancel();
-          return null;
-        }
-        text += decoder.decode(value, { stream: true });
-      }
-      text += decoder.decode();
-      return JSON.parse(text);
-    } finally {
-      reader.releaseLock();
-    }
-  } catch {
-    return null;
-  }
+    window.sessionStorage.setItem(navigationKey(id), JSON.stringify(mobileNavigationSnapshot(config)));
+  } catch { /* Storage can be disabled. */ }
 };
 
-// Twenty must have already resolved the workspace. A missing, invalid,
-// unavailable or slow branding file must never block the native login.
-export const useWorkspaceBrandingState = (enabled: boolean, workspaceId?: string): WorkspaceBrandingLoadState => {
+const previousNavigation = (id: string): WorkspaceBrandingConfig | null => {
+  try {
+    const raw = window.sessionStorage.getItem(navigationKey(id));
+    const saved = raw && parseBrandingDocument(JSON.parse(raw));
+    if (saved && saved.mobileNavigation) {
+      return resolveWorkspaceBranding(null, mobileNavigationSnapshot({ ...DEFAULT_WORKSPACE_BRANDING, ...saved }));
+    }
+  } catch { /* A missing or corrupt entry cannot block native navigation. */ }
+  return null;
+};
+
+const loadBranding = async (
+  hostname: string, id: string | null, signal: AbortSignal, surface: BrandingSurface,
+) => {
+  // Retries and both legacy files share one budget across the entire page.
+  const deadline = Date.now() + (surface === 'navigation' ? 5000 : 2000);
+  const read = (path: string) => readBrandingDocument(path, signal, surface, deadline);
+  const managed = id ? read('/jff-branding-managed/' + id + '.json') : null;
+  const defaultsPath = CONFIG_ROOT + '/defaults.json';
+  const workspacePath = CONFIG_ROOT + '/workspaces/' + hostname + '.json';
+
+  if (surface === 'login') {
+    const [defaults, workspace, document] = await Promise.all([read(defaultsPath), read(workspacePath), managed]);
+    return resolveWorkspaceBranding(defaults, parseBrandingDocument(document) ? document : workspace);
+  }
+
+  // The settings editor publishes all four navigation fields together.
+  // Don't wait for two optional legacy files when this document is complete.
+  const document = await managed;
+  if (document === UNAVAILABLE || signal.aborted) return null;
+  const published = parseBrandingDocument(document);
+  if (published?.mobileNavigation === 'list' || (published?.mobileNavigation === 'cards'
+      && published.mobileCardSize && published.mobileCardStyle && published.mobileColumns)) {
+    return resolveWorkspaceBranding(null, document);
+  }
+
+  // A managed reset is a valid empty override and must bypass the hostname.
+  const [defaults, override] = await Promise.all([
+    read(defaultsPath), published ? document : read(workspacePath),
+  ]);
+  if (override === UNAVAILABLE || (defaults === UNAVAILABLE && !parseBrandingDocument(override)?.mobileNavigation)) {
+    return null;
+  }
+  return resolveWorkspaceBranding(defaults, override);
+};
+
+export const useWorkspaceBrandingState = (
+  enabled: boolean, workspaceId?: string, surface: BrandingSurface = 'navigation',
+) => {
   const hostname = normalizeBrandingHostname(window.location.hostname);
-  const id = workspaceId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId) ? workspaceId.toLowerCase() : null;
+  const id = normalizeBrandingWorkspaceId(workspaceId);
   const [resolved, setResolved] = useState<ResolvedWorkspaceBranding | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!enabled || !hostname) {
+    if (!enabled || !hostname || (surface === 'navigation' && !id)) {
       setResolved(null);
       return;
     }
     const controller = new AbortController();
-    let current = true;
-    const timer = window.setTimeout(() => controller.abort(), 2000);
-    void Promise.all([
-      readConfig(CONFIG_ROOT + '/defaults.json', controller.signal),
-      readConfig(CONFIG_ROOT + '/workspaces/' + hostname + '.json', controller.signal),
-      id ? readConfig('/jff-branding-managed/' + id + '.json', controller.signal) : Promise.resolve(null),
-    ]).then(([defaults, workspace, managed]) => {
-      if (current) setResolved({ hostname, id, config: resolveWorkspaceBranding(defaults, parseBrandingDocument(managed) !== null ? managed : workspace) });
-    }).catch(() => {
-      if (current) setResolved({ hostname, id, config: DEFAULT_WORKSPACE_BRANDING });
-    }).finally(() => window.clearTimeout(timer));
+    const { signal } = controller;
+    const retry = () => setAttempt(n => n + 1);
+    const previous = id && surface === 'navigation' ? previousNavigation(id) : null;
+    // On slow reloads the last confirmed cards remain usable. A cached list
+    // must never appear while a fresh cards configuration could still arrive.
+    const fallback = previous?.mobileNavigation === 'cards'
+      ? window.setTimeout(() => setResolved({ hostname, id, config: previous }), 1500)
+      : undefined;
+    void loadBranding(hostname, id, signal, surface).catch(() => null).then(config => {
+      window.clearTimeout(fallback);
+      if (signal.aborted) return;
+      if (id && surface === 'navigation') {
+        if (config) rememberMobileNavigation(id, config);
+        else window.addEventListener('online', retry, { once: true });
+      }
+      setResolved({
+        hostname, id, config: config ?? previous ?? DEFAULT_WORKSPACE_BRANDING,
+        unavailable: !config && !previous,
+      });
+    });
     return () => {
-      current = false;
-      window.clearTimeout(timer);
+      window.clearTimeout(fallback);
       controller.abort();
+      window.removeEventListener('online', retry);
     };
-  }, [enabled, hostname, id]);
+  }, [enabled, hostname, id, surface, attempt]);
 
-  return getWorkspaceBrandingLoadState(enabled, hostname, id, resolved);
+  const state = getWorkspaceBrandingLoadState(enabled, hostname, id, resolved);
+  return {
+    ...state,
+    retry: () => { setResolved(null); setAttempt(n => n + 1); },
+    openList: () => setResolved(current => current?.unavailable
+      ? { ...current, unavailable: false } : current),
+  };
 };
 
-// Login keeps its existing non-blocking behaviour. Only the mobile home
-// needs to defer choosing between two incompatible navigation layouts.
+// Login always renders immediately and retains its two-second request limit.
 export const useWorkspaceBranding = (enabled: boolean, workspaceId?: string): WorkspaceBrandingConfig =>
-  useWorkspaceBrandingState(enabled, workspaceId).config;
+  useWorkspaceBrandingState(enabled, workspaceId, 'login').config;
