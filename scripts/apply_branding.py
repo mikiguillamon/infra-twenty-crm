@@ -442,6 +442,16 @@ REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/app/hooks/useCre
     ]
 ])
 REPLACEMENTS.setdefault(Path("packages/twenty-front/vite.config.ts"), []).extend([
+    (
+        "        output: {\n          plugins: [",
+        '''        output: {
+          // Collapse only the dependencies already required by index.html.
+          // Keep routes, the side panel and optional widgets outside this group.
+          codeSplitting: {
+            groups: [{ name: 'startup', tags: ['$initial'] }],
+          },
+          plugins: [''',
+    ),
     [
         "      outDir: 'build',",
         "      outDir: 'build',\n      // Record the real static/dynamic graph for reproducible CI comparisons.\n      manifest: true,"

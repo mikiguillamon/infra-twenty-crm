@@ -92,6 +92,16 @@ class BrandingOverlayTests(unittest.TestCase):
             self.assertIn("import('@/side-panel/components/SidePanelRouter')", lazy_router)
             self.assertIn("<LazyRoute>", lazy_router)
 
+    def test_only_initial_modules_are_grouped(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            branding.apply(root)
+            config = (root / branding.FRONT.parent / "vite.config.ts").read_text()
+            self.assertIn("groups: [{ name: 'startup', tags: ['$initial'] }]", config)
+            self.assertIn("manifest: true", config)
+            self.assertNotIn("manualChunks:", config)
+
     def test_widget_modules_are_deferred_without_replacing_the_dispatcher(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

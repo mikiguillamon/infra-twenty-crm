@@ -87,6 +87,11 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
     entries.forEach(visit);
     const bytes = [...seen].reduce((sum, key) => sum + fs.statSync(path.join(root, manifest[key].file)).size, 0);
     console.log(JSON.stringify({staticEntryModules:seen.size,staticEntryBytes:bytes,totalManifestEntries:Object.keys(manifest).length}));
+    if (seen.size > 5 || bytes > 5200000) throw Error(\"Initial module group too large or fragmented\");
+    for (const name of [\"RecordIndexPage.tsx\", \"StandalonePageLayoutPage.tsx\", \"SidePanelRouter.tsx\"]) {
+      const key = Object.keys(manifest).find(key => key.endsWith(\"/\" + name));
+      if (!key || seen.has(key)) throw Error(\"Expected an on-demand route: \" + name);
+    }
     seen.clear();
     const route = [\"index.html\", \"DefaultLayout.tsx\", \"MainAppLayoutWithSidePanel.tsx\", \"StandalonePageLayoutPage.tsx\"];
     for (const name of route) {
