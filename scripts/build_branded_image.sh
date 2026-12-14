@@ -30,9 +30,11 @@ base_digest="$(docker image inspect "$base" --format '{{index .RepoDigests 0}}')
 
 # Use the official image Node runtime to test the same parser shipped to browsers.
 docker run --rm --network none --mount "type=bind,source=$root,target=/jff-src,readonly" \
-  --entrypoint node "$base_digest" --experimental-strip-types --test /jff-src/tests/test_branding_config.mjs
+  --entrypoint node "$base_digest" --experimental-strip-types --test /jff-src/tests/test_branding_config.mjs /jff-src/tests/test_locale_preload.mjs
 
 mkdir -p "$source_dir/jff-branding-tools"
+mkdir -p "$source_dir/jff-http"
+cp "$root/branding/http/"{package.json,package-lock.json,responses.cjs,precompress.cjs,locale.cjs} "$source_dir/jff-http/"
 cp "$root/branding/frontend/WorkspaceBrandingConfig.ts" "$root/branding/runtime/publish-config.mjs" "$source_dir/jff-branding-tools/"
 
 upstream_dockerfile="$source_dir/packages/twenty-docker/twenty/Dockerfile"
@@ -69,6 +71,9 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   front=/app/packages/twenty-server/dist/front
   test -s "$front/index.html"
   test -s "$front/.vite/manifest.json"
+  test -s "$front/../jff-http/responses.cjs"
+  grep -q "jff-http/responses.cjs" "$front/../main.js"
+  grep -q "/assets/locale-" "$front/index.html"
   node -e "
     const fs = require(\"node:fs\");
     const path = require(\"node:path\");
@@ -85,6 +90,13 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
     const entries = Object.keys(manifest).filter(key => manifest[key].isEntry);
     if (!entries.length) throw Error(\"Missing frontend entry\");
     entries.forEach(visit);
+    const entry = manifest[\"index.html\"].file;
+    const original = fs.readFileSync(path.join(root, entry));
+    const zlib = require(\"node:zlib\");
+    for (const [encoding, decode] of [[\"br\", zlib.brotliDecompressSync], [\"gzip\", zlib.gunzipSync]]) {
+      const file = path.join(root, \"..\", \"jff-encoded\", encoding, path.basename(entry));
+      if (!decode(fs.readFileSync(file)).equals(original)) throw Error(\"Invalid entry encoding: \" + encoding);
+    }
     const bytes = [...seen].reduce((sum, key) => sum + fs.statSync(path.join(root, manifest[key].file)).size, 0);
     console.log(JSON.stringify({staticEntryModules:seen.size,staticEntryBytes:bytes,totalManifestEntries:Object.keys(manifest).length}));
     if (seen.size > 5 || bytes > 5200000) throw Error(\"Initial module group too large or fragmented\");
@@ -101,7 +113,7 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
     }
     const dashboardBytes = [...seen].reduce((sum, key) => sum + fs.statSync(path.join(root, manifest[key].file)).size, 0);
     console.log(JSON.stringify({dashboardModules:seen.size,dashboardBytes}));
-    for (const name of [\"FieldsWidget.tsx\", \"WorkflowWidget.tsx\", \"GraphWidgetRenderer.tsx\"]) {
+    for (const name of [\"FieldsWidget.tsx\", \"WorkflowWidget.tsx\", \"GraphWidgetRenderer.tsx\", \"FrontComponentRenderer.tsx\"]) {
       const key = Object.keys(manifest).find(key => key.endsWith(\"/\" + name));
       if (!key || seen.has(key)) throw Error(\"Expected an on-demand widget: \" + name);
     }
@@ -144,6 +156,6 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   " "$front"
 '
 docker run --rm --network none --mount "type=bind,source=$root,target=/jff-src,readonly" \
-  --entrypoint node "$image" --test /jff-src/tests/test_branding_runtime.mjs
+  --entrypoint node "$image" --test /jff-src/tests/test_branding_runtime.mjs /jff-src/tests/test_transfer.mjs
 
 echo "Validated $image based on $base_digest"

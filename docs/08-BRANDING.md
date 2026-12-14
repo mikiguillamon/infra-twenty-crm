@@ -1,8 +1,55 @@
 # Twenty Branding — deployment, runtime configuration and rollback
 
-Twenty Branding is a frontend-only overlay on the exact official Twenty
-release in `branding/upstream.json`. The backend, workers, database, auth forms
-and authentication providers remain upstream.
+Twenty Branding extends the frontend and web server of the exact official
+Twenty release in `branding/upstream.json`. It retains the upstream workers,
+database schema, authentication forms and authentication providers.
+
+## Workspace loading in v2.50.0-branding.11
+
+An async hint uses the Vite manifest to preload a single locale. Twenty
+still selects and activates it. On a known workspace URL the stored session
+flag permits code downloads during IndexedDB hydration. Only the authenticated
+route can start its data queries. The metadata gate still controls rendering.
+On a standalone page, the route watches the layout in Apollo. A child with
+the same layout ID reads that subscription from the cache. Record pages and
+other layouts retain their own queries. Only active graph and front-component
+widgets trigger early loading of their renderer code. The front component
+widget subscribes to module readiness and keeps its fallback while loading.
+
+The six bulk reads for objects, views and record layouts populate the Twenty
+metadata store directly, avoiding a second normalized copy in Apollo. They
+still read the network on invalidation. Single-item watches remain active.
+The permission selector uses the shared deep comparator on the full snapshot.
+
+The renderer requests the SDK modules used by the component's imports.
+It uses the same matcher as the sandbox. Repeat visits can revalidate SDK
+checksums alongside a known component. Rendering still waits for the current
+component, its SDK checks and the application token.
+
+The image build writes Brotli and gzip variants of JS and CSS outside
+`dist/front`. The immutable asset handler negotiates them by encoding for
+fingerprinted files, with the original file for range requests. The web
+server also compresses large successful JS responses for component and SDK
+routes and selected metadata reads. The allowlist checks both operation and
+root field. It excludes user and token queries, mutations, event streams
+and responses marked `no-transform`. There is no shared cache of API data.
+The compression dependency has a separate lockfile in `branding/http`.
+
+To run the SDK regression tests, set `INFRA` to this repository's absolute
+path and use the patched Twenty checkout with dependencies installed.
+
+```sh
+cd packages/twenty-front-component-renderer
+node --import tsx --test "$INFRA/tests/test_sdk_modules.mjs"
+cd ../twenty-front
+node --test "$INFRA/tests/test_permissions.mjs"
+```
+
+Check a fresh visit, a reload and internal navigation separately. In a
+metadata-only viewer, expect one layout detail request and one metadata SDK
+download on a cold visit. Confirm the login page avoids workspace modules.
+To roll back the web change, restore the previous image suffix and verify
+the deployed digest. This revision requires no schema or worker change.
 
 ## Mobile navigation in v2.50.0-branding.9
 

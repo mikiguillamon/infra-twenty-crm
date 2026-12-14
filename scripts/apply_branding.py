@@ -426,7 +426,7 @@ REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/app/hooks/useCre
     ],
     [
         "const SignInUp = lazy(() =>",
-        "// Both layout imports start together once the metadata gate admits a main route.\nconst loadJffWorkspaceLayouts = () => Promise.all([\n  import('@/app/components/DefaultLayout'),\n  import('@/app/components/MainAppLayoutWithSidePanel'),\n]);\nconst DefaultLayout = lazy(() => loadJffWorkspaceLayouts().then(([module]) => ({\n  default: module.DefaultLayout,\n})));\nconst MainAppLayoutWithSidePanel = lazy(() => loadJffWorkspaceLayouts().then(([, module]) => ({\n  default: module.MainAppLayoutWithSidePanel,\n})));\n\nconst SignInUp = lazy(() =>"
+        "import { DefaultLayout, MainAppLayoutWithSidePanel } from '@/app/routing/JffWorkspaceRoutes';\n\nconst SignInUp = lazy(() =>"
     ],
     [
         "                  element: <DefaultLayout />,",
@@ -441,6 +441,180 @@ REPLACEMENTS.setdefault(Path("packages/twenty-front/src/modules/app/hooks/useCre
         "                  element: <OnboardingTransitionOutlet />,\n                  // Avoid loading six onboarding pages for returning users on /welcome."
     ]
 ])
+REPLACEMENTS[Path("packages/twenty-server/src/main.ts")].append((
+    "  app.useBodyParser('json', { limit: settings.maxRequestBodySize });",
+    "  app.useBodyParser('json', { limit: settings.maxRequestBodySize });\n"
+    "  app.use(require('./jff-http/responses.cjs'));",
+))
+# This selector returns a plain map of GraphQL data. Keep comparing the whole
+# snapshot, including restricted fields and row predicates.
+REPLACEMENTS[FRONT / "modules/object-metadata/states/objectPermissionsByObjectMetadataIdSelector.ts"] = [
+    ("import { isDeeplyEqual } from '~/utils/isDeeplyEqual';",
+     "import { fastDeepEqual } from 'twenty-shared/utils';"),
+    ("    areEqual: isDeeplyEqual,", "    areEqual: fastDeepEqual,"),
+]
+# Only the bulk loaders consumed by split* and replaceDraft. The metadata
+# store owns these snapshots. Keep the network reads and single-item watches.
+REPLACEMENTS[FRONT / "modules/metadata-store/hooks/useLoadStaleMetadataEntities.ts"] = [
+    (f"{query}\n              fetchPolicy: 'network-only',",
+     f"{query}\n              fetchPolicy: 'no-cache',")
+    for query in (
+        "query: FIND_MANY_OBJECT_METADATA_ITEMS,",
+        "query: FindAllRecordPageLayoutsDocument,",
+        "query: FindAllRecordFormPageLayoutsDocument,",
+        "query: FindAllViewsDocument,\n              variables: { viewTypes: INDEX_VIEW_TYPES },",
+        "query: FindFieldsWidgetViewsDocument,\n              variables: { viewTypes: FIELDS_WIDGET_VIEW_TYPES },",
+        "query: FindTableWidgetViewsDocument,\n              variables: { viewTypes: WIDGET_VIEW_TYPES },",
+    )
+]
+REPLACEMENTS[FRONT / "index.tsx"] = [
+    (
+        "const renderApp = () => {",
+        "import { preloadWorkspaceRoute } from '@/app/routing/JffWorkspaceRoutes';\n"
+        "import { isCookieAuthActiveState } from '@/auth/states/isCookieAuthActiveState';\n"
+        "import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';\n\n"
+        "if (jotaiStore.get(isCookieAuthActiveState.atom)) {\n"
+        "  preloadWorkspaceRoute(window.location.pathname);\n"
+        "}\n\nconst renderApp = () => {",
+    ),
+]
+# Share the preloaded components with the lazy outlets. No eager import of
+# page code or application credentials in the public login bundle.
+REPLACEMENTS[FRONT / "modules/metadata-store/components/MinimalMetadataGate.tsx"] = [
+    (
+        "export const MinimalMetadataGate = () => {",
+        "import { JffWatchedLayoutId, useJffWorkspacePreload } from '@/app/routing/JffWorkspaceRoutes';\n\n"
+        "export const MinimalMetadataGate = () => {\n  const watchedId = useJffWorkspacePreload();",
+    ),
+    (
+        "      <Outlet />",
+        "      <JffWatchedLayoutId.Provider value={watchedId}>\n"
+        "        <Outlet />\n"
+        "      </JffWatchedLayoutId.Provider>",
+    ),
+]
+REPLACEMENTS[FRONT / "modules/page-layout/hooks/useBasePageLayout.ts"] = [
+    (
+        "import { useQuery } from '@apollo/client/react';",
+        "import { useQuery } from '@apollo/client/react';\n"
+        "import { useContext } from 'react';\n"
+        "import { JffWatchedLayoutId } from '@/app/routing/JffWorkspaceRoutes';",
+    ),
+    (
+        "  const shouldSkipQuery = isDefined(cachedRecordPageLayout);",
+        "  const watchedId = useContext(JffWatchedLayoutId);\n"
+        "  const shouldSkipQuery = isDefined(cachedRecordPageLayout);",
+    ),
+    (
+        "    skip: shouldSkipQuery,",
+        "    skip: shouldSkipQuery,\n"
+        "    fetchPolicy: watchedId === pageLayoutId ? 'cache-only' : 'cache-and-network',",
+    ),
+]
+ROUTE_PAGES = (
+    ("object-record", "RecordIndexPage"),
+    ("object-record", "RecordShowPage"),
+    ("page-layout", "StandalonePageLayoutPage"),
+)
+REPLACEMENTS[FRONT / "modules/app/routing/utils/createWorkspaceRouteObjects.tsx"] = [
+    (
+        "\n\n".join(
+            f"const {name} = lazy(() =>\n"
+            f"  import('~/pages/{folder}/{name}').then((module) => ({{\n"
+            f"    default: module.{name},\n  }})),\n);"
+            for folder, name in ROUTE_PAGES
+        ),
+        "import { RecordIndexPage, RecordShowPage, StandalonePageLayoutPage } from '@/app/routing/JffWorkspaceRoutes';",
+    ),
+]
+REPLACEMENTS[FRONT / "modules/page-layout/widgets/front-component/components/FrontComponentWidgetRenderer.tsx"] = [
+    ("import { Suspense, lazy } from 'react';", "import { Suspense } from 'react';"),
+    (
+        """const FrontComponentRenderer = lazy(() =>
+  import('@/front-components/components/FrontComponentRenderer').then(
+    (module) => ({ default: module.FrontComponentRenderer }),
+  ),
+);""",
+        "import { FrontComponentRenderer } from '@/app/routing/JffWorkspaceRoutes';",
+    ),
+]
+
+# Revalidate the SDK alongside a known component on repeat navigation. Apollo
+# keys the query by application. The fresh component is still required to mount.
+REPLACEMENTS[FRONT / "modules/front-components/components/FrontComponentRenderer.tsx"] = [
+    (
+        "  frontComponent: ResolvedFrontComponent;",
+        "  frontComponent: ResolvedFrontComponent;\n"
+        "  sdkClientChecksums: Parameters<typeof getSdkClientUrls>[1];\n"
+        "  sdkClientChecksumsLoading: boolean;",
+    ),
+    (
+        "  const frontComponent = data?.frontComponent;",
+        """  const frontComponent = data?.frontComponent;
+  const { data: checksums, loading: checksumsLoading } = useQuery(
+    GetApplicationSdkClientChecksumsDocument,
+    {
+      variables: { applicationId: frontComponent?.applicationId ?? '' },
+      skip: !frontComponent?.usesSdkClient,
+    },
+  );""",
+    ),
+    (
+        "          frontComponent={frontComponent}",
+        "          frontComponent={frontComponent}\n"
+        "          sdkClientChecksums={checksums?.applicationSdkClientChecksums}\n"
+        "          sdkClientChecksumsLoading={checksumsLoading}",
+    ),
+    (
+        "const FrontComponentRendererContent = ({\n  frontComponent,",
+        "const FrontComponentRendererContent = ({\n  frontComponent,\n"
+        "  sdkClientChecksums,\n  sdkClientChecksumsLoading,",
+    ),
+    (
+        """  const { data: sdkClientChecksumsData, loading: sdkClientChecksumsLoading } =
+    useQuery(GetApplicationSdkClientChecksumsDocument, {
+      variables: { applicationId },
+      skip: !usesSdkClient,
+    });
+
+  useOnApplicationSdkClientChecksumsUpdated({
+    applicationId,
+    skip: !usesSdkClient,
+  });
+
+  const sdkClientChecksums =
+    sdkClientChecksumsData?.applicationSdkClientChecksums;
+
+  const sdkClientUrls = useMemo(""",
+        """  useOnApplicationSdkClientChecksumsUpdated({
+    applicationId,
+    skip: !usesSdkClient,
+  });
+
+  const sdkClientUrls = useMemo(""",
+    ),
+]
+
+# The worker rewrites import specifiers with this same matcher. An unused
+# module needs no network read. Preserve the two-string worker message format.
+RENDERER = Path("packages/twenty-front-component-renderer/src")
+REPLACEMENTS[RENDERER / "host/effect-components/FrontComponentWorkerEffect.tsx"] = [
+    ("? fetchSdkClientSources({\n                sdkClientUrls,",
+     "? fetchSdkClientSources({\n                componentSource,\n                sdkClientUrls,"),
+]
+REPLACEMENTS[RENDERER / "host/component-source/utils/fetchSdkClientSources.ts"] = [
+    ("export const fetchSdkClientSources = async ({",
+     "import { buildModuleImportContextPattern } from '@/utils/module-imports/buildModuleImportContextPattern';\n\n"
+     "export const fetchSdkClientSources = async ({\n  componentSource,"),
+    ("  sdkClientUrls: SdkClientUrls;", "  componentSource: string;\n  sdkClientUrls: SdkClientUrls;"),
+    *[
+        (f"    fetchJavaScriptModuleSourceText(sdkClientUrls.{key}, headers),",
+         f"    buildModuleImportContextPattern('twenty-client-sdk/{key}').test(componentSource)\n"
+         f"      ? fetchJavaScriptModuleSourceText(sdkClientUrls.{key}, headers) : '',")
+        for key in ("core", "metadata")
+    ],
+]
+
 REPLACEMENTS.setdefault(Path("packages/twenty-front/vite.config.ts"), []).extend([
     (
         "        output: {\n          plugins: [",
@@ -516,6 +690,8 @@ def widget_imports():
         # An iframe has no heavy dependencies to defer.
         if folder in ("front-component", "field-rich-text", "standalone-rich-text", "iframe"):
             eager.append(statement)
+        elif folder == "graph":
+            eager.append("import { GraphWidgetRenderer } from '@/app/routing/JffWorkspaceRoutes';")
         else:
             deferred.append(
                 f"const {name} = lazy(() =>\n"
@@ -593,6 +769,7 @@ def apply(source: Path) -> None:
         ("useWorkspaceBrowserIdentity.ts", FRONT / "modules/app/hooks"),
         ("SettingsWorkspaceBranding.tsx", FRONT / "pages/settings/general"),
         ("JffMobileNavigation.tsx", FRONT / "modules/navigation/components"),
+        ("JffWorkspaceRoutes.ts", FRONT / "modules/app/routing"),
         ("LazySidePanelRouter.tsx", FRONT / "modules/side-panel/components"),
     ):
         target = source / relative / filename
