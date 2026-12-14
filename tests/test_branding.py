@@ -54,6 +54,22 @@ class BrandingOverlayTests(unittest.TestCase):
             branding.apply(root)
             self.assertEqual(before, {p: p.read_bytes() for p in before})
 
+    def test_startup_uses_signed_in_route_and_exact_permissions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            branding.apply(root)
+            front = root / branding.FRONT
+            selector = (front / "modules/object-metadata/states/objectPermissionsByObjectMetadataIdSelector.ts").read_text()
+            self.assertIn("areEqual: fastDeepEqual,", selector)
+            entry = (front / "index.tsx").read_text()
+            self.assertIn("jotaiStore.get(isCookieAuthActiveState.atom)", entry)
+            self.assertLess(entry.index("preloadWorkspaceRoute("), entry.index("const renderApp ="))
+            bulk = (front / "modules/metadata-store/hooks/useLoadStaleMetadataEntities.ts").read_text()
+            self.assertEqual(bulk.count("fetchPolicy: 'no-cache'"), 6)
+            main = (root / "packages/twenty-server/src/main.ts").read_text()
+            self.assertLess(main.index("app.useBodyParser('json'"), main.index("jff-http/responses.cjs"))
+
     def test_incompatible_source_does_not_modify_other_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -122,9 +138,13 @@ class BrandingOverlayTests(unittest.TestCase):
                 "StandaloneRichTextWidgetRenderer", "IframeWidget",
             })
             self.assertEqual(len(modules), 22)
-            self.assertEqual(patched.count(" = lazy("), len(modules) - len(eager))
+            routes = (root / branding.FRONT / "modules/app/routing/JffWorkspaceRoutes.ts").read_text()
+            self.assertEqual(patched.count(" = lazy("), len(modules) - len(eager) - 1)
             for name, path in modules.items():
-                if name in eager:
+                if name == "GraphWidgetRenderer":
+                    self.assertIn(f"import('{path}')", routes)
+                    self.assertIn("import { GraphWidgetRenderer } from '@/app/routing/JffWorkspaceRoutes'", patched)
+                elif name in eager:
                     self.assertEqual(eager[name], path)
                 else:
                     self.assertIn(f"const {name} = lazy(() =>\n  import('{path}').then("

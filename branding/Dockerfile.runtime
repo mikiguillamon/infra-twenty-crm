@@ -1,4 +1,15 @@
 # Appended to the exact upstream Dockerfile by scripts/build_branded_image.sh.
+FROM front-deps AS jff-http-deps
+WORKDIR /jff-http
+COPY jff-http/package*.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY jff-http/responses.cjs jff-http/precompress.cjs ./
+
+FROM twenty-front-build AS jff-encoded
+COPY jff-http/precompress.cjs jff-http/locale.cjs /
+RUN node /locale.cjs /app/packages/twenty-front/build && \
+    node /precompress.cjs /app/packages/twenty-front/build/assets /jff-encoded
+
 FROM ${TWENTY_BASE_IMAGE} AS jff-branded
 ARG TWENTY_UPSTREAM_VERSION
 ARG TWENTY_UPSTREAM_COMMIT
@@ -6,10 +17,12 @@ ARG BRANDING_REVISION
 
 # Do not leave stale chunks from the original build.
 USER root
+COPY --from=jff-http-deps /jff-http/ /app/packages/twenty-server/dist/jff-http/
+COPY --from=jff-encoded /jff-encoded/ /app/packages/twenty-server/dist/jff-encoded/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/main.js /app/packages/twenty-server/dist/main.js
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/workspace/ /app/packages/twenty-server/dist/engine/core-modules/workspace/
 RUN rm -rf /app/packages/twenty-server/dist/front
-COPY --chown=1000:1000 --from=twenty-front-build /app/packages/twenty-front/build/ /app/packages/twenty-server/dist/front/
+COPY --chown=1000:1000 --from=jff-encoded /app/packages/twenty-front/build/ /app/packages/twenty-server/dist/front/
 RUN mkdir -p /app/packages/twenty-server/dist/front/jff-branding
 COPY --chown=0:0 jff-branding-tools/ /opt/jff-branding/
 USER 1000
