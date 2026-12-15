@@ -71,6 +71,10 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   front=/app/packages/twenty-server/dist/front
   test -s "$front/index.html"
   test -s "$front/.vite/manifest.json"
+  engine="$front/../engine"
+  grep -q isWorkspaceAdmin "$engine/core-modules/user-workspace/user-workspace.entity.js"
+  grep -q isWorkspaceAdmin "$engine/metadata-modules/permissions/permissions.service.js"
+  grep -q isWorkspaceAdmin "$engine/metadata-modules/role/utils/fromUserWorkspacePermissionsToUserWorkspacePermissionsDto.js"
   test -s "$front/../jff-http/responses.cjs"
   grep -q "jff-http/responses.cjs" "$front/../main.js"
   grep -q "/assets/locale-" "$front/index.html"

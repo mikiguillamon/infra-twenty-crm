@@ -4,6 +4,28 @@ Twenty Branding extends the frontend and web server of the exact official
 Twenty release in `branding/upstream.json`. It retains the upstream workers,
 database schema, authentication forms and authentication providers.
 
+## Navigation in v2.50.0-branding.12
+
+Only the standard workspace Admin role sees the Settings gear, mobile
+Settings item, invitation link and header command menu. The server compares
+the role's universal identifier while resolving the current membership.
+Delegated settings permissions and the role label do not affect this check.
+Until the current session loads, the controls stay hidden.
+
+For other members, Ctrl/Cmd+K opens record search and G then S is disabled.
+Direct URLs and API authorization retain Twenty's existing permissions.
+Deploy the web image as a unit because the frontend requests the new
+membership field. The worker and database are unchanged.
+
+To run the navigation checks in a disposable patched checkout with dependencies
+installed, set `INFRA` to this repository's absolute path and run from the
+Twenty root.
+
+```sh
+cp "$INFRA"/tests/*AdminNavigation.test.tsx packages/twenty-front/src/modules/navigation/components/__tests__/
+node_modules/.bin/jest --config=packages/twenty-front/jest.config.mjs --runInBand 'AdminNavigation.test|SidePanelToggleButton.test|MainNavigationDrawerModeSwitcher.test|useMobileNavigationBarItems.test|useSwitchNavigationDrawerMode.test|SidePanelForDesktop.test'
+```
+
 ## Workspace loading in v2.50.0-branding.11
 
 An async hint uses the Vite manifest to preload a single locale. Twenty

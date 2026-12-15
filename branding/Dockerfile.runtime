@@ -21,6 +21,11 @@ COPY --from=jff-http-deps /jff-http/ /app/packages/twenty-server/dist/jff-http/
 COPY --from=jff-encoded /jff-encoded/ /app/packages/twenty-server/dist/jff-encoded/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/main.js /app/packages/twenty-server/dist/main.js
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/workspace/ /app/packages/twenty-server/dist/engine/core-modules/workspace/
+WORKDIR /app/packages/twenty-server/dist/engine
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/user-workspace/user-workspace.entity.js ./core-modules/user-workspace/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/metadata-modules/permissions/permissions.service.js ./metadata-modules/permissions/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/metadata-modules/role/utils/fromUserWorkspacePermissionsToUserWorkspacePermissionsDto.js ./metadata-modules/role/utils/
+WORKDIR /app/packages/twenty-server
 RUN rm -rf /app/packages/twenty-server/dist/front
 COPY --chown=1000:1000 --from=jff-encoded /app/packages/twenty-front/build/ /app/packages/twenty-server/dist/front/
 RUN mkdir -p /app/packages/twenty-server/dist/front/jff-branding
