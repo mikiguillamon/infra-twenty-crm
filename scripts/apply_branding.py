@@ -721,12 +721,182 @@ REPLACEMENTS[WIDGETS / "WidgetCardShell.tsx"] = [
 ]
 
 
-def replace_once(text: str, old: str, new: str, path: Path) -> str:
-    if text.count(new) == 1:
+# The server already resolves the member's role for GetCurrentUser. A custom
+# role with delegated settings permissions is still not the standard Admin.
+METADATA = SERVER.parents[1] / "metadata-modules"
+REPLACEMENTS[METADATA / "permissions/permissions.service.ts"] = [
+    (
+        "import { Injectable } from '@nestjs/common';",
+        "import { Injectable } from '@nestjs/common';\n"
+        "import { STANDARD_ROLE } from 'src/engine/workspace-manager/twenty-standard-application/constants/standard-role.constant';",
+    ),
+    (
+        "      objectsPermissions: rolesPermissions[flatRole.id] ?? {},",
+        "      isWorkspaceAdmin: flatRole.universalIdentifier === STANDARD_ROLE.admin.universalIdentifier,\n"
+        "      objectsPermissions: rolesPermissions[flatRole.id] ?? {},",
+    ),
+    ("    objectsPermissions: {},", "    isWorkspaceAdmin: false,\n    objectsPermissions: {},"),
+]
+REPLACEMENTS[METADATA / "permissions/types/user-workspace-permissions.type.ts"] = [
+    ("export type UserWorkspacePermissions = {", "export type UserWorkspacePermissions = {\n  isWorkspaceAdmin: boolean;"),
+]
+REPLACEMENTS[SERVER.parent / "user-workspace/user-workspace.entity.ts"] = [
+    (
+        "  permissionFlags?: PermissionFlagType[];",
+        "  permissionFlags?: PermissionFlagType[];\n\n"
+        "  @Field(() => Boolean, { nullable: true })\n  isWorkspaceAdmin?: boolean;",
+    ),
+]
+REPLACEMENTS[SERVER.parent / "user-workspace/constants/user-workspace-entity-non-cached-properties.constant.ts"] = [
+    ("  'permissionFlags',", "  'permissionFlags',\n  'isWorkspaceAdmin',"),
+]
+REPLACEMENTS[METADATA / "role/dtos/user-workspace-permissions.dto.ts"] = [
+    ("  'objectPermissions' |", "  'isWorkspaceAdmin' | 'objectPermissions' |"),
+]
+REPLACEMENTS[METADATA / "role/utils/fromUserWorkspacePermissionsToUserWorkspacePermissionsDto.ts"] = [
+    ("  permissionFlags: rawSettingsPermissions,", "  isWorkspaceAdmin,\n  permissionFlags: rawSettingsPermissions,"),
+    ("    objectPermissions,", "    isWorkspaceAdmin,\n    objectPermissions,"),
+]
+
+MODULES = FRONT / "modules"
+REPLACEMENTS[MODULES / "users/graphql/fragments/userQueryFragment.ts"] = [
+    ("      isImpersonating", "      isWorkspaceAdmin\n      isImpersonating"),
+]
+# The upstream Docker build consumes the checked-in GraphQL documents. Both
+# UserQueryFragment and GetCurrentUser include the same selection and type.
+GENERATED_METADATA = FRONT / "generated-metadata/graphql.ts"
+MEMBERSHIP_TYPE = "permissionFlags?: Array<PermissionFlagType> | null, isImpersonating?: boolean | null"
+
+
+def graphql_fields(*names):
+    return ",".join('{"kind":"Field","name":{"kind":"Name","value":"' + name + '"}}' for name in names)
+
+
+MEMBERSHIP_FIELDS = graphql_fields("permissionFlags", "isImpersonating")
+REPLACEMENTS[GENERATED_METADATA] = [
+    (
+        "  isImpersonating?: Maybe<Scalars['Boolean']['output']>;",
+        "  isWorkspaceAdmin?: Maybe<Scalars['Boolean']['output']>;\n"
+        "  isImpersonating?: Maybe<Scalars['Boolean']['output']>;",
+    ),
+    (MEMBERSHIP_TYPE, MEMBERSHIP_TYPE.replace("isImpersonating", "isWorkspaceAdmin?: boolean | null, isImpersonating")),
+    (MEMBERSHIP_FIELDS, graphql_fields("permissionFlags", "isWorkspaceAdmin", "isImpersonating")),
+]
+REPLACEMENTS[MODULES / "auth/states/currentUserWorkspaceState.ts"] = [
+    ("  'permissionFlags' |", "  'isWorkspaceAdmin' | 'permissionFlags' |"),
+]
+for path, user in (
+    ("users/hooks/useLoadCurrentUser.ts", "user"),
+    ("metadata-store/effect-components/UserMetadataProviderInitialEffect.tsx", "userQueryData.currentUser"),
+):
+    REPLACEMENTS[MODULES / path] = [
+        (
+            "      setCurrentUserWorkspace({",
+            "      setCurrentUserWorkspace({\n"
+            f"        isWorkspaceAdmin: {user}.currentUserWorkspace.isWorkspaceAdmin === true,",
+        ),
+    ]
+
+
+def admin_navigation(path, anchor, *changes):
+    REPLACEMENTS.setdefault(MODULES / path, []).extend([
+        (anchor, "import { useIsWorkspaceAdmin } from '@/auth/hooks/useIsWorkspaceAdmin';\n" + anchor),
+        *changes,
+    ])
+
+
+admin_navigation(
+    "navigation/hooks/useNavigationDrawerModes.ts",
+    "import { useLingui } from '@lingui/react/macro';",
+    ("  const hasAiPermission =", "  const isWorkspaceAdmin = useIsWorkspaceAdmin();\n  const hasAiPermission ="),
+    (
+        "      mode !== NAVIGATION_DRAWER_TABS.AI_CHAT_HISTORY || hasAiPermission,",
+        "      (mode !== NAVIGATION_DRAWER_TABS.SETTINGS || isWorkspaceAdmin) &&\n"
+        "      (mode !== NAVIGATION_DRAWER_TABS.AI_CHAT_HISTORY || hasAiPermission),",
+    ),
+)
+admin_navigation(
+    "navigation/components/MultiWorkspaceDropdown/internal/MultiWorkspaceDropdownDefaultComponents.tsx",
+    "import { useAuth } from '@/auth/hooks/useAuth';",
+    ("  const isMobile = useIsMobile();", "  const isWorkspaceAdmin = useIsWorkspaceAdmin();\n  const isMobile = useIsMobile();"),
+    ("        {isMobile && (", "        {isMobile && isWorkspaceAdmin && ("),
+    ("        <Dropdown.ActionItem\n          render={", "        {isWorkspaceAdmin && (\n        <Dropdown.ActionItem\n          render={"),
+    ("          {t`Invite user`}\n        </Dropdown.ActionItem>", "          {t`Invite user`}\n        </Dropdown.ActionItem>\n        )}"),
+)
+admin_navigation(
+    "app/effect-components/GotoHotkeysEffectsProvider.tsx",
+    "import { GoToHotkeyItemEffect } from '@/app/effect-components/GoToHotkeyItemEffect';",
+    ("  const store = useStore();", "  const isWorkspaceAdmin = useIsWorkspaceAdmin();\n  const store = useStore();"),
+    ("isEnabled: !isLayoutCustomizationModeEnabled,", "isEnabled: isWorkspaceAdmin && !isLayoutCustomizationModeEnabled,"),
+)
+admin_navigation(
+    "side-panel/components/SidePanelToggleButton.tsx",
+    "import { formatShortcut } from 'twenty-ui/primitives/typography';",
+    ("  const shouldHideButton =\n", "  const shouldHideButton =\n    !useIsWorkspaceAdmin() ||\n"),
+)
+admin_navigation(
+    "command-menu/hooks/useCommandMenuHotKeys.ts",
+    "import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';",
+    ("  const { toggleSidePanelMenu }", "  const isWorkspaceAdmin = useIsWorkspaceAdmin();\n  const { toggleSidePanelMenu }"),
+    ("      toggleSidePanelMenu();", "      if (isWorkspaceAdmin) {\n        toggleSidePanelMenu();\n      } else {\n        openRecordsSearchPage();\n      }"),
+    ("[closeKeyboardShortcutMenu, toggleSidePanelMenu]", "[closeKeyboardShortcutMenu, toggleSidePanelMenu, isWorkspaceAdmin, openRecordsSearchPage]"),
+)
+admin_navigation(
+    "command-menu-item/components/RecordIndexCommandMenuDropdown.tsx",
+    "import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';",
+    ("  const shouldShowMoreActions = workspaceSurface.type === 'main';",
+     "  const shouldShowMoreActions = useIsWorkspaceAdmin() && workspaceSurface.type === 'main';"),
+)
+admin_navigation(
+    "ai/components/AiChatInboxSelectionPane.tsx",
+    "import { useSidePanelMenu } from '@/side-panel/hooks/useSidePanelMenu';",
+    ("  const { openSidePanelMenu }", "  const isWorkspaceAdmin = useIsWorkspaceAdmin();\n  const { openSidePanelMenu }"),
+    ("            </Button>\n            <Button", "            </Button>\n            {isWorkspaceAdmin && (\n            <Button"),
+    ("              {t`All actions`}\n            </Button>", "              {t`All actions`}\n            </Button>\n            )}"),
+)
+# Other flows (e.g. the rich text editor) can push the command menu onto
+# the back stack even without a visible trigger. Keep ordinary panels usable.
+REPLACEMENTS[MODULES / "side-panel/hooks/useSidePanelMenu.ts"] = [
+    (
+        "import { useStore } from 'jotai';",
+        "import { isWorkspaceAdminSelector } from '@/auth/hooks/useIsWorkspaceAdmin';\n"
+        "import { useStore } from 'jotai';",
+    ),
+    (
+        "  const openSidePanelMenu = useCallback(() => {",
+        "  const openSidePanelMenu = useCallback(() => {\n"
+        "    if (!store.get(isWorkspaceAdminSelector.atom)) return;\n",
+    ),
+]
+REPLACEMENTS[MODULES / "side-panel/components/__tests__/SidePanelToggleButton.test.tsx"] = [
+    (
+        "import { i18n } from '@lingui/core';",
+        "import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';\n"
+        "import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';\n"
+        "import { i18n } from '@lingui/core';",
+    ),
+    (
+        "  const store = createStore();",
+        "  const store = createStore();\n"
+        "  store.set(isCurrentUserLoadedState.atom, true);\n"
+        "  store.set(currentUserWorkspaceState.atom, { isWorkspaceAdmin: true, objectsPermissions: [] });",
+    ),
+]
+
+
+def replacement_count(path: Path, old: str) -> int:
+    if path == GENERATED_METADATA and old in (MEMBERSHIP_TYPE, MEMBERSHIP_FIELDS):
+        return 2
+    return 1
+
+
+def replace_exact(text: str, old: str, new: str, path: Path) -> str:
+    count = replacement_count(path, old)
+    if text.count(new) == count:
         return text
-    if text.count(old) != 1:
+    if text.count(old) != count:
         raise ValueError(f"{path}: incompatible upstream anchor: {old[:100]!r}")
-    return text.replace(old, new, 1)
+    return text.replace(old, new, count)
 
 
 def apply(source: Path) -> None:
@@ -736,7 +906,7 @@ def apply(source: Path) -> None:
         original = path.read_text(encoding="utf-8")
         modified = original
         for old, new in replacements:
-            modified = replace_once(modified, old, new, relative)
+            modified = replace_exact(modified, old, new, relative)
         planned[path] = modified
 
     for filename in OVERLAYS:
@@ -766,6 +936,7 @@ def apply(source: Path) -> None:
     planned[target] = overlay
 
     for filename, relative in (
+        ("useIsWorkspaceAdmin.ts", FRONT / "modules/auth/hooks"),
         ("useWorkspaceBrowserIdentity.ts", FRONT / "modules/app/hooks"),
         ("SettingsWorkspaceBranding.tsx", FRONT / "pages/settings/general"),
         ("JffMobileNavigation.tsx", FRONT / "modules/navigation/components"),

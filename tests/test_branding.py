@@ -15,7 +15,31 @@ class BrandingOverlayTests(unittest.TestCase):
         for relative, changes in branding.REPLACEMENTS.items():
             path = root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("\n".join(old for old, _ in changes), encoding="utf-8")
+            anchors = [
+                old for old, _ in changes
+                for _ in range(branding.replacement_count(relative, old))
+            ]
+            path.write_text("\n".join(anchors), encoding="utf-8")
+
+    def test_admin_navigation_uses_the_current_membership(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            branding.apply(root)
+            service = (root / branding.METADATA / "permissions/permissions.service.ts").read_text()
+            self.assertIn("flatRole.universalIdentifier === STANDARD_ROLE.admin.universalIdentifier", service)
+            self.assertIn("isWorkspaceAdmin: false", service)
+            generated = (root / branding.GENERATED_METADATA).read_text()
+            self.assertEqual(generated.count('"value":"isWorkspaceAdmin"'), 2)
+            for path in ("users/hooks/useLoadCurrentUser.ts",
+                         "metadata-store/effect-components/UserMetadataProviderInitialEffect.tsx"):
+                self.assertIn("currentUserWorkspace.isWorkspaceAdmin === true",
+                              (root / branding.MODULES / path).read_text())
+            modes = (root / branding.MODULES / "navigation/hooks/useNavigationDrawerModes.ts").read_text()
+            self.assertIn("mode !== NAVIGATION_DRAWER_TABS.SETTINGS || isWorkspaceAdmin", modes)
+            self.assertIn("mode !== NAVIGATION_DRAWER_TABS.AI_CHAT_HISTORY || hasAiPermission", modes)
+            toggle = (root / branding.MODULES / "side-panel/components/SidePanelToggleButton.tsx").read_text()
+            self.assertIn("!useIsWorkspaceAdmin() ||", toggle)
 
     def test_overlay_is_scoped_and_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
