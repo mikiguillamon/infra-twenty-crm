@@ -21,6 +21,36 @@ class BrandingOverlayTests(unittest.TestCase):
             ]
             path.write_text("\n".join(anchors), encoding="utf-8")
 
+    def test_server_identity_and_localized_invitation_are_installed_together(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            branding.apply(root)
+            page = (root / branding.FRONT.parent / "index.html").read_text()
+            self.assertIn("<title>CRM</title>", page)
+            self.assertNotIn("social-card", page)
+            service = (root / branding.WEB / "frontend.service.ts").read_text()
+            self.assertIn("allowedFileFolders: [FileFolder.CorePicture]", service)
+            self.assertIn("renderIdentity(template, workspace, origin)", service)
+            self.assertIn("serveIdentity(response, request.path, workspace", service)
+            invitation = (root / branding.INVITATION_SERVICE).read_text()
+            self.assertIn("const subject = getInvitationTitle(", invitation)
+            self.assertNotIn("via Twenty", invitation)
+            self.assertNotIn("WhatIsTwenty", (root / branding.INVITE).read_text())
+            self.assertEqual(branding.invitation_messages("es-ES")[0],
+                             "Únete al workspace de {workspaceName}")
+
+    def test_new_email_locale_requires_invitation_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.fixture(root)
+            catalogs = root / branding.EMAILS / "locales"
+            (catalogs / "pseudo-en.po").touch()
+            (catalogs / "new.po").touch()
+            with self.assertRaisesRegex(ValueError, "invitation locales"):
+                branding.apply(root)
+            self.assertFalse((root / branding.COMPONENT).exists())
+
     def test_admin_navigation_uses_the_current_membership(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

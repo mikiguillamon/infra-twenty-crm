@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Apply the version-pinned workspace branding and navigation overlay to Twenty."""
 import argparse
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -311,7 +312,7 @@ REPLACEMENTS.update({Path(path): changes for path, changes in {
     "packages/twenty-front/src/modules/app/components/PageFavicon.tsx": [
         [
             "import { workspacePublicDataState } from '@/auth/states/workspacePublicDataState';\nimport { DEFAULT_WORKSPACE_LOGO } from '@/ui/navigation/navigation-drawer/constants/DefaultWorkspaceLogo';\nimport { Helmet } from '@dr.pogodin/react-helmet';\nimport { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';\nimport { getImageAbsoluteURI } from 'twenty-shared/utils';\nimport { REACT_APP_SERVER_BASE_URL } from '~/config';",
-            "import { Helmet } from '@dr.pogodin/react-helmet';\nimport { useWorkspaceBrowserIdentity } from '@/app/hooks/useWorkspaceBrowserIdentity';\n\nconst DEFAULT_BROWSER_FAVICON = '/images/icons/android/android-launchericon-48-48.png';"
+            "import { Helmet } from '@dr.pogodin/react-helmet';\nimport { useWorkspaceBrowserIdentity } from '@/app/hooks/useWorkspaceBrowserIdentity';\n\nconst DEFAULT_BROWSER_FAVICON = document.querySelector<HTMLLinkElement>('link[rel=icon]')?.getAttribute('href') ?? '/workspace-icon-48.png';"
         ],
         [
             "  const workspacePublicData = useAtomStateValue(workspacePublicDataState);\n  return (\n    <Helmet>\n      <link\n        rel=\"icon\"\n        type=\"image/x-icon\"\n        href={\n          workspacePublicData?.logo\n            ? (getImageAbsoluteURI({\n                imageUrl: workspacePublicData.logo,\n                baseUrl: REACT_APP_SERVER_BASE_URL,\n              }) ?? DEFAULT_WORKSPACE_LOGO)\n            : DEFAULT_WORKSPACE_LOGO\n        }\n      />\n    </Helmet>\n  );",
@@ -1168,7 +1169,365 @@ REPLACEMENTS[MODULES / "side-panel/components/__tests__/SidePanelToggleButton.te
 ]
 
 
+# The first HTML response and old installed shortcuts must be branded even
+# when the client never starts (link previews, favicon crawlers, etc.).
+WEB = SERVER.parent / "frontend"
+REPLACEMENTS[FRONT.parent / "index.html"] = [
+    ("""    <link
+      rel="icon"
+      type="image/x-icon"
+      href="/images/icons/android/android-launchericon-48-48.png"
+      data-rh="true"
+    />
+    <link rel="apple-touch-icon" href="/images/icons/ios/192.png" />
+    <link rel="manifest" href="/manifest.json" />
+
+    <meta name="theme-color" content="#000000" />
+    <meta name="description" content="A modern open-source CRM" />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/twentyhq/twenty/main/docs/static/img/social-card.png"
+    />
+    <meta property="og:description" content="A modern open-source CRM" />
+    <meta property="og:title" content="Twenty" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:image"
+      content="https://raw.githubusercontent.com/twentyhq/twenty/main/docs/static/img/social-card.png"
+    />
+
+    <meta name="twitter:description" content="A modern open-source CRM" />
+    <meta name="twitter:title" content="Twenty" />
+    <title>Twenty</title>""", """    <meta name="theme-color" content="#000000" />
+    <title>CRM</title>"""),
+]
+REPLACEMENTS[WEB / "frontend.module.ts"] = [
+    ("@Module({", """import { FileModule } from '../file/file.module';
+
+const { isIdentityPath } = require('../../../jff-http/identity.cjs');
+
+@Module({"""),
+    ("imports: [ClientConfigModule, WorkspaceDomainsModule]", "imports: [ClientConfigModule, WorkspaceDomainsModule, FileModule]"),
+    ("if (request.path === '/index.html')", "if (request.path === '/index.html' || isIdentityPath(request.path))"),
+]
+REPLACEMENTS[WEB / "frontend.service.ts"] = [
+    ("const MAX_FRONTEND_HTML_SIZE_BYTES = 1024 * 1024;", """
+import { FileFolder } from 'twenty-shared/types';
+import { FileService } from '../file/services/file.service';
+const { isIdentityPath, renderIdentity, serveIdentity } = require('../../../jff-http/identity.cjs');
+
+const MAX_FRONTEND_HTML_SIZE_BYTES = 1024 * 1024;"""),
+    ("    private readonly clientConfigService: ClientConfigService,",
+     "    private readonly fileService: FileService,\n    private readonly clientConfigService: ClientConfigService,"),
+    ("    if (!this.isEnabled || !isFrontendDocumentRequest(request)) {",
+     """    const identityRequest = (request.method === 'GET' || request.method === 'HEAD') &&
+      isIdentityPath(request.path);
+    if (!this.isEnabled || (!identityRequest && !isFrontendDocumentRequest(request))) {"""),
+    ("      const [template, clientConfig] = await Promise.all([",
+     """      if (identityRequest) {
+        await serveIdentity(response, request.path, workspace, async (workspaceId: string, fileId: string) => {
+          const file = await this.fileService.getFileStreamById({
+            workspaceId, fileId, allowedFileFolders: [FileFolder.CorePicture],
+          });
+          if (!file) throw new Error('Logo unavailable');
+          return streamToBuffer(file.stream, 10 * 1024 * 1024);
+        });
+        return;
+      }
+
+      const [template, clientConfig] = await Promise.all(["""),
+    ("      response.type('html').end(renderFrontendHtml(template, clientConfig));",
+     """      const origin = workspace
+        ? this.workspaceDomainsService.buildWorkspaceURL({ workspace }).origin
+        : getRequestBaseUrl(request);
+      const brandedTemplate = renderIdentity(template, workspace, origin);
+      response.type('html').end(renderFrontendHtml(brandedTemplate, clientConfig));"""),
+    ("Unable to load Twenty. Please try again.", "Unable to load the page. Please try again."),
+]
+REPLACEMENTS[MODULES / "ui/navigation/navigation-drawer/constants/DefaultWorkspaceLogo.ts"] = [
+    ("'https://twentyhq.github.io/placeholder-images/workspaces/twenty-logo.png'", "''"),
+]
+REPLACEMENTS[MODULES / "auth/components/Logo.tsx"] = [
+    ("""  const defaultPrimaryLogoUrl = `${window.location.origin}/images/icons/android/android-launchericon-192-192.png`;""",
+     """  const defaultPrimaryLogoUrl = `${window.location.origin}/workspace-icon-192.png`;"""),
+    ("  background-size: cover;", "  background-size: contain;\n  background-repeat: no-repeat;\n  background-position: center;"),
+    ("  const secondaryLogoUrl = isNonEmptyString(secondaryLogo)",
+     "  const secondaryLogoUrl = isDefined(primaryLogo) && isNonEmptyString(secondaryLogo)"),
+    ("        isDefined(placeholder) && (", "        isDefined(primaryLogo) && isDefined(placeholder) && ("),
+]
+for file in (
+    "applications/components/AppConnectionHeader.tsx",
+    "onboarding/components/OnboardingPulsingLogo.tsx",
+    "onboarding/components/OnboardingHeader.tsx",
+    "onboarding/components/import-contacts/OnboardingImportPreviewSyncBadge.tsx",
+):
+    REPLACEMENTS[MODULES / file] = [
+        ("/images/integrations/twenty-logo.svg", "/workspace-icon-192.png"),
+    ]
+REPLACEMENTS[PAGE].append((
+    "if (isGlobalScope) {\n      return t`Welcome to Twenty`;",
+    "if (isGlobalScope) {\n      return t`Welcome to your workspace`;",
+))
+REPLACEMENTS[FRONT / "utils/title-utils.ts"] = [("return 'Twenty';", "return 'CRM';")]
+REPLACEMENTS[FRONT / "pages/not-found/NotFound.tsx"] = [
+    ("t`Page Not Found | Twenty`", "t`Page not found`"),
+]
+REPLACEMENTS[MODULES / "onboarding/components/OnboardingInviteTeamSkipDialog.tsx"] = [
+    ("t`Twenty works better with your team`", "t`Invite your team`"),
+]
+REPLACEMENTS[MODULES / "activities/timeline-activities/utils/getTimelineActivityAuthorFullName.ts"] = [
+    ("return 'Twenty';", "return t`System`;"),
+]
+REPLACEMENTS[MODULES / "spreadsheet-import/steps/components/MatchColumnsStep/components/ColumnGrid.tsx"] = [
+    ("t`Twenty fields`", "t`Fields`"),
+]
+REPLACEMENTS[MODULES / "navigation-menu-item/edit/hooks/useNavigationMenuItemAddOptions.tsx"] = [
+    ("name: 'Twenty',\n              link: 'https://twenty.com',", "name: t`Link`,\n              link: window.location.origin,"),
+]
+
+REPLACEMENTS[MODULES / "auth/sign-in-up/components/FooterNote.tsx"] = [
+    ("By using Twenty, you agree to the", "By using this service, you agree to the"),
+]
+REPLACEMENTS[FRONT / "pages/onboarding/SyncEmails.tsx"] = [
+    ("Twenty adds the people you email and meet, and keeps them up to date without manual data entry.",
+     "Your email and calendar contacts are added and kept up to date automatically."),
+]
+
+for relative, old, new in (
+    ("pages/settings/communications/SettingsWorkspaceCommunicationGroupChannelDetail.tsx",
+     "Add these records at your DNS provider. Twenty checks them automatically.",
+     "Add these records at your DNS provider. They will be checked automatically."),
+    ("pages/settings/community/SettingsCommunity.tsx",
+     "Hire a partner to help you implement and customize Twenty.",
+     "Hire a partner to help you set up and customize your CRM."),
+    ("pages/settings/ai/components/SettingsAiModelTiersPreview.tsx",
+     "Automatically selected by Twenty for this mode.",
+     "Automatically selected for this mode."),
+    ("pages/settings/ai/components/SettingsAiModelsTab.tsx",
+     "Model used when you chat with Twenty",
+     "Model used in the AI chat"),
+    ("pages/settings/ai/components/SettingsAiModelsTab.tsx",
+     "Twenty fills each level with the best model that meets your requirements",
+     "Each level uses the best model that meets your requirements"),
+    ("modules/settings/workspace/components/ClickTrackingSwitch.tsx",
+     "Count clicks by routing campaign links through Twenty before the original page.",
+     "Count clicks by routing campaign links through the CRM before opening the destination page."),
+    ("modules/applications/utils/getStandardApplicationDescription.ts",
+     "The base data model every Twenty workspace runs on.",
+     "The default data model for all workspaces."),
+    ("modules/settings/mcp/utils/mcpSetup.ts",
+     "Access your Twenty workspace through MCP",
+     "Access your workspace through MCP"),
+    ("pages/settings/applications/SettingsAvailableApplicationDetails.tsx",
+     "This application is not vetted by Twenty. Use at your own risk.",
+     "This application has not been reviewed. Use it at your own risk."),
+    ("modules/marketplace/components/SettingsApplicationInstallPermissionValidationModal.tsx",
+     "This application is not vetted by Twenty. Use at your own risk.",
+     "This application has not been reviewed. Use it at your own risk."),
+):
+    REPLACEMENTS.setdefault(FRONT / relative, []).append((old, new))
+
+BILLING = MODULES / "settings/billing"
+DUPLICATE_TOASTS = {
+    BILLING / "hooks/useHandleCheckoutSession.ts",
+    BILLING / "hooks/useSubmitSubscriptionPayment.ts",
+    BILLING / "components/AddPaymentMethodForm.tsx",
+}
+for path, original, neutral in (
+    ("hooks/useBillingPortalSession.ts", "Billing portal session error. Please retry or contact Twenty team",
+     "Could not open the billing portal. Please retry or contact support."),
+    ("hooks/useHandleCheckoutSession.ts", "Checkout session error. Please retry or contact Twenty team",
+     "Could not start checkout. Please retry or contact support."),
+    ("hooks/useSubmitSubscriptionPayment.ts", "Subscription error. Please retry or contact Twenty team",
+     "Subscription error. Please retry or contact support."),
+    ("components/AddPaymentMethodForm.tsx", "Subscription error. Please retry or contact Twenty team",
+     "Subscription error. Please retry or contact support."),
+    ("hooks/useEndSubscriptionTrialPeriod.ts", "Error while ending trial period. Please contact Twenty team.",
+     "Could not end the trial. Please contact support."),
+):
+    REPLACEMENTS[BILLING / path] = [(original, neutral)]
+
+# Native Lingui macros generate their own message IDs during extraction.
+# Seed only missing messages. Existing translations stay in the upstream PO.
+ui_messages = json.loads((ROOT / "branding/frontend/messages.json").read_text(encoding="utf-8"))
+for index, locale in enumerate(("es-ES", "ca-ES")):
+    anchor = '"X-Crowdin-File-ID: 29\\n"'
+    messages = ''.join(
+        '\n\nmsgid ' + json.dumps(key, ensure_ascii=False) +
+        '\nmsgstr ' + json.dumps(translations[index], ensure_ascii=False)
+        for key, translations in ui_messages.items()
+    )
+    REPLACEMENTS[FRONT / f"locales/{locale}.po"] = [(anchor, anchor + messages)]
+
+# Use a single localized string for the subject, HTML title and heading.
+EMAILS = Path("packages/twenty-emails/src")
+INVITE = EMAILS / "emails/send-invite-link.email.tsx"
+INVITATION_SERVICE = SERVER.parent / "workspace-invitation/services/workspace-invitation.service.ts"
+REPLACEMENTS[EMAILS / "components/BaseEmail.tsx"] = [
+    ("import { BaseHead } from 'src/components/BaseHead';\nimport { Footer } from 'src/components/Footer';\n"
+     "import { Logo } from 'src/components/Logo';\nimport { createI18nInstance }",
+     "import { BaseHead } from 'src/components/BaseHead';\nimport { createI18nInstance }"),
+    ("  width?: number;", "  width?: number;\n  title?: string;"),
+    ('<Html lang={locale}>', '<Html lang={locale} dir={/^(ar|fa|he)-/.test(locale) ? "rtl" : "ltr"}>'),
+    ("{ children, width, locale }", "{ children, width, locale, title }"),
+    ("        <BaseHead i18n={i18nInstance} />", "        <BaseHead title={title} />"),
+    ("""          <Logo i18n={i18nInstance} />
+          {children}
+          <Footer i18n={i18nInstance} />
+        </Container>""", "          {children}\n        </Container>"),
+]
+REPLACEMENTS[EMAILS / "components/BaseHead.tsx"] = [
+    ("import { type I18n } from '@lingui/core';\nimport { Font, Head }", "import { Head, Font }"),
+    ("  i18n: I18n;", "  title?: string;"),
+    ("({ i18n }: BaseHeadProps)", "({ title }: BaseHeadProps)"),
+    ("<title>{i18n._('Twenty email')}</title>", "{title && <title>{title}</title>}"),
+]
+REPLACEMENTS[EMAILS / "emails/validate-approved-access-domain.email.tsx"] = [
+    ("import { Title } from 'src/components/Title';\nimport { DEFAULT_WORKSPACE_LOGO } from 'src/constants/DefaultWorkspaceLogo';\nimport { capitalize }",
+     "import { Title } from 'src/components/Title';\nimport { capitalize }"),
+    ("        <Img\n          src={workspaceLogo ?? DEFAULT_WORKSPACE_LOGO}",
+     "        {workspaceLogo ? <Img\n          src={workspaceLogo}"),
+    ("          alt={workspace.name ?? i18n._('Workspace logo')}\n        />",
+     "          alt={workspace.name ?? i18n._('Workspace logo')}\n        /> : <></>}"),
+]
+REPLACEMENTS[INVITE] = [
+    ("import { Title } from 'src/components/Title';\nimport { WhatIsTwenty } from 'src/components/WhatIsTwenty';\nimport { capitalize }",
+     "import { Title } from 'src/components/Title';\nimport { capitalize }"),
+    ("export const SendInviteLinkEmail = ({", """export const getInvitationTitle = (locale: keyof typeof APP_LOCALES, name?: string) => {
+  const i18n = createI18nInstance(locale);
+  const workspaceName = name?.replace(/[\\r\\n]+/g, ' ').trim() || 'CRM';
+  return i18n._('Join the {workspaceName} workspace', { workspaceName });
+};
+
+export const SendInviteLinkEmail = ({"""),
+    ("  const senderName = capitalize(sender.firstName);",
+     "  const senderName = capitalize(sender.firstName?.trim() || sender.lastName?.trim() || sender.email.split('@')[0] || '');"),
+    ("""  const workspaceName = workspace.name;
+
+  return (
+    <BaseEmail width={333} locale={locale}>
+      <Title value={i18n._('Join your team on Twenty')} />""",
+     """  const workspaceName = workspace.name?.trim() || 'CRM';
+  const title = getInvitationTitle(locale, workspaceName);
+
+  return (
+    <BaseEmail width={333} locale={locale} title={title}>
+      <Title value={title} />"""),
+    ("""          id="{senderName} (<0>{senderEmail}</0>) has invited you to join a workspace called <1>{workspaceName}</1>."
+          values={{ senderName, senderEmail, workspaceName }}""",
+     '          id="<2/> (<0/>) has invited you to join the <1/> workspace."'),
+    ("            1: <b />,", "            1: <b>{workspaceName}</b>,\n            2: <span>{senderName}</span>,"),
+    ("            height={40}", "            height={40}\n            style={{ objectFit: 'contain' }}"),
+    ("{workspace.name ? <HighlightedText value={workspace.name} /> : <></>}", "<HighlightedText value={workspaceName} />"),
+    ("      </HighlightedContainer>\n      <WhatIsTwenty i18n={i18n} />\n    </BaseEmail>",
+     "      </HighlightedContainer>\n    </BaseEmail>"),
+    ("https://app.twenty.com/invite/123", "https://acme.example/invite/123"),
+    ("serverUrl: 'https://app.twenty.com'", "serverUrl: 'https://acme.example'"),
+]
+REPLACEMENTS[INVITATION_SERVICE] = [
+    ("import { SendInviteLinkEmail, renderEmail }", "import { SendInviteLinkEmail, getInvitationTitle, renderEmail }"),
+    ("""        const joinTeamMsg = msg`Join your team on Twenty`;
+        const i18n = this.i18nService.getI18nInstance(sender.locale);
+        const subject = i18n._(joinTeamMsg);""",
+     "        const subject = getInvitationTitle(emailData.locale, emailData.workspace.name);"),
+]
+for service in (INVITATION_SERVICE, SERVER.parent / "approved-access-domain/services/approved-access-domain.service.ts"):
+    REPLACEMENTS.setdefault(service, []).append((
+        "from: `${sender.name.firstName} ${sender.name.lastName} (via Twenty) <${this.twentyConfigService.get('EMAIL_FROM_ADDRESS')}>`,",
+        """from: {
+            name: [sender.name.firstName, sender.name.lastName].filter(Boolean).join(' ').trim() || sender.userEmail,
+            address: this.twentyConfigService.get('EMAIL_FROM_ADDRESS'),
+          },""",
+    ))
+
+# Keep the existing translations for static notices outside the invitation.
+# Only transform product copy, never user-supplied values, URLs or tokens.
+for filename, message in (
+    ("send-email-verification-link", "We received a request to change the email address associated with your Twenty account. Click below to confirm this change."),
+    ("send-email-verification-link", "Thanks for registering for an account on Twenty! Before we get started, we just need to confirm that this is you. Click below to verify your email address."),
+    ("billing-trial-converting", "If Twenty is working for you, you're all set — there's nothing to do. If it's not the right fit, you can cancel in one click before then and you won't be charged."),
+):
+    REPLACEMENTS.setdefault(EMAILS / f"emails/{filename}.email.tsx", []).append((
+        '<Trans id="' + message + '" />',
+        '<span>{i18n._("' + message + '").replace(/Twenty/g, "CRM")}</span>',
+    ))
+REPLACEMENTS[EMAILS / "emails/send-email-verification-link.email.tsx"].append((
+    "import { Trans } from '@lingui/react';\nimport { BaseEmail } from 'src/components/BaseEmail';",
+    "import { BaseEmail } from 'src/components/BaseEmail';\n// Use the same localized heading for the subject.",
+))
+REPLACEMENTS[EMAILS / "emails/send-email-verification-link.email.tsx"].append((
+    "type SendEmailVerificationLinkEmailProps = {",
+    "export const getVerificationTitle = (locale: keyof typeof APP_LOCALES) => {\n"
+    "  const i18n = createI18nInstance(locale);\n  return i18n._('Confirm your email address');\n};\n\ntype SendEmailVerificationLinkEmailProps = {",
+))
+REPLACEMENTS[EMAILS / "emails/password-update-notify.email.tsx"] = [
+    ("i18n._('Connect to Twenty')", "i18n._('Connect to Twenty').replace(/Twenty/g, 'CRM')"),
+]
+REPLACEMENTS[EMAILS / "emails/clean-suspended-workspace.email.tsx"] = [
+    ("import { CallToAction } from 'src/components/CallToAction';\nimport { MainText } from 'src/components/MainText';",
+     "import { MainText } from 'src/components/MainText';\n// Workspace creation is managed by the instance administrator."),
+    ("""        <br />
+        <br />
+        <Trans id="If you'd ever like to give Twenty another try, you can start a fresh workspace in minutes — we'd love to have you back." />
+      </MainText>
+      <br />
+      <CallToAction
+        href="https://app.twenty.com/"
+        value={i18n._('Start a new workspace')}
+      />
+      <br />
+      <br />
+    </BaseEmail>""", "      </MainText>\n    </BaseEmail>"),
+]
+REPLACEMENTS[SERVER.parent / "email-verification/services/email-verification.service.ts"] = [
+    ("import { SendEmailVerificationLinkEmail, renderEmail }",
+     "import { SendEmailVerificationLinkEmail, getVerificationTitle, renderEmail }"),
+    ("""    const emailVerificationMsg =
+      verificationTrigger === EmailVerificationTrigger.EMAIL_UPDATE
+        ? msg`Please confirm your updated email`
+        : msg`Welcome to Twenty: Please Confirm Your Email`;
+    const i18n = this.i18nService.getI18nInstance(locale);
+    const subject = i18n._(emailVerificationMsg);""",
+     """    const subject = emailData.isEmailUpdate
+      ? this.i18nService.getI18nInstance(locale)._(msg`Please confirm your updated email`)
+      : getVerificationTitle(locale);"""),
+]
+REPLACEMENTS[SERVER.parent / "billing/reminders/services/billing-reminder.service.ts"] = [
+    ("subject: i18n._(subject),", "subject: i18n._(subject).replace(/Twenty/g, 'CRM'),"),
+]
+REPLACEMENTS[SERVER.parent / "two-factor-authentication/two-factor-authentication.service.ts"] = [
+    ("const issuer = `Twenty${workspaceDisplayName ? ` - ${workspaceDisplayName}` : ''}`;",
+     "const issuer = workspaceDisplayName?.trim() || 'CRM';"),
+    ("      `Twenty${workspaceDisplayName ? ` - ${workspaceDisplayName}` : ''}`,",
+     "      workspaceDisplayName?.trim() || 'CRM',"),
+]
+
+INVITATIONS = json.loads((ROOT / "branding/emails/invitations.json").read_text(encoding="utf-8"))
+
+
+def invitation_messages(locale):
+    title, body = INVITATIONS[locale]
+    if title.count("{workspaceName}") != 1 or body.count("{sender}") != 1 or body.count("{workspace}") != 1:
+        raise ValueError(f"Invalid invitation placeholders for {locale}")
+    return title, (body.replace("{sender}", "<2/> (<0/>)")
+                   .replace("{workspace}", "<1/>"))
+
+
+for locale in INVITATIONS:
+    # Preserve the native localized button, alt text and Lingui pseudo locale.
+    header = '#. js-lingui-explicit-id\n#: src/emails/send-invite-link.email.tsx\n'
+    anchor = header + 'msgid "Accept invite"'
+    messages = ''.join(
+        header + 'msgid ' + json.dumps(key, ensure_ascii=False) +
+        '\nmsgstr ' + json.dumps(value, ensure_ascii=False) + '\n\n'
+        for key, value in zip(invitation_messages("en"), invitation_messages(locale))
+    )
+    REPLACEMENTS[EMAILS / f"locales/{locale}.po"] = [(anchor, messages + anchor)]
+
+
 def replacement_count(path: Path, old: str) -> int:
+    if path in DUPLICATE_TOASTS:
+        return 2
     if path == GENERATED_METADATA and old in (MEMBERSHIP_TYPE, MEMBERSHIP_FIELDS):
         return 2
     return 1
@@ -1192,6 +1551,12 @@ def apply(source: Path) -> None:
         for old, new in replacements:
             modified = replace_exact(modified, old, new, relative)
         planned[path] = modified
+
+    catalogs = source / EMAILS / "locales"
+    if (catalogs / "pseudo-en.po").exists():
+        locales = {path.stem for path in catalogs.glob("*.po")} - {"pseudo-en"}
+        if locales != set(INVITATIONS):
+            raise ValueError(f"Missing or obsolete invitation locales: {locales ^ set(INVITATIONS)}")
 
     for filename in OVERLAYS:
         overlay = (ROOT / "branding/frontend" / filename).read_text(encoding="utf-8")

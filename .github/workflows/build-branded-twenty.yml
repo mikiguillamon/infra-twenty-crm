@@ -10,6 +10,7 @@ on:
       - 'tests/test_branding.py'
       - 'tests/test_branding_config.mjs'
       - 'tests/test_branding_runtime.mjs'
+      - 'tests/test_identity.mjs'
       - 'docker-compose.yml'
       - '.github/workflows/build-branded-twenty.yml'
   push:
@@ -21,6 +22,7 @@ on:
       - 'tests/test_branding.py'
       - 'tests/test_branding_config.mjs'
       - 'tests/test_branding_runtime.mjs'
+      - 'tests/test_identity.mjs'
       - '.github/workflows/build-branded-twenty.yml'
   workflow_dispatch:
 
@@ -86,7 +88,7 @@ jobs:
           # Resolve only non-secret Compose image references.
           docker compose --env-file .env.example config --images | tee /tmp/branding-images
           grep -Fx "ghcr.io/mikiguillamon/twenty-branded:$IMAGE_TAG" /tmp/branding-images
-          grep -Fx "twentycrm/twenty:$TWENTY_IMAGE_TAG" /tmp/branding-images
+          docker compose --env-file .env.example config --format json | python3 -c 'import json,sys; s=json.load(sys.stdin)["services"]; assert s["twenty-web"]["image"] == s["twenty-worker"]["image"]'
           unset TWENTY_WEB_IMAGE_REPOSITORY TWENTY_WEB_IMAGE_TAG_SUFFIX
           docker compose --env-file .env.example config --images | tee /tmp/stock-images
           if grep -F 'ghcr.io/mikiguillamon/twenty-branded' /tmp/stock-images; then exit 1; fi

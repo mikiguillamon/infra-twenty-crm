@@ -1,0 +1,254 @@
+{
+  "Could not load branding.": [
+    "No se ha podido cargar la personalización.",
+    "No s’ha pogut carregar la personalització."
+  ],
+  "Restore the default workspace branding?": [
+    "¿Restaurar los valores predeterminados del workspace?",
+    "Vols restaurar els valors predeterminats de l’espai de treball?"
+  ],
+  "Settings restored.": [
+    "Configuración restaurada.",
+    "Configuració restaurada."
+  ],
+  "Branding published.": [
+    "Personalización publicada.",
+    "Personalització publicada."
+  ],
+  "Could not publish changes. Your draft is still available.": [
+    "No se han podido publicar los cambios. Se conserva tu borrador.",
+    "No s’han pogut publicar els canvis. Es conserva l’esborrany."
+  ],
+  "Could not process the image. Select a PNG, JPEG or WebP under 10 MB.": [
+    "No se ha podido procesar la imagen. Selecciona un PNG, JPEG o WebP de menos de 10 MB.",
+    "No s’ha pogut processar la imatge. Tria un PNG, JPEG o WebP de menys de 10 MB."
+  ],
+  "Loading branding…": [
+    "Cargando personalización…",
+    "S’està carregant la personalització…"
+  ],
+  "Workspace logo": [
+    "Logotipo del workspace",
+    "Logotip de l’espai de treball"
+  ],
+  "This logo appears in the CRM, on the sign-in page, in browser tabs, shared links and invitations.": [
+    "Este logotipo aparece en el CRM, el acceso, las pestañas del navegador, los enlaces compartidos y las invitaciones.",
+    "Aquest logotip apareix al CRM, a l’accés, a les pestanyes del navegador, als enllaços compartits i a les invitacions."
+  ],
+  "Sign-in page": [
+    "Pantalla de acceso",
+    "Pantalla d’accés"
+  ],
+  "Published branding is public. Save your changes to publish the design. The logo is saved separately.": [
+    "La personalización publicada es pública. Guarda los cambios para publicar el diseño. El logotipo se guarda por separado.",
+    "La personalització publicada és pública. Desa els canvis per publicar el disseny. El logotip es desa per separat."
+  ],
+  "Enable branding": [
+    "Activar personalización",
+    "Activa la personalització"
+  ],
+  "Show logo": [
+    "Mostrar logotipo",
+    "Mostra el logotip"
+  ],
+  "Split": [
+    "Dividido",
+    "Dividit"
+  ],
+  "Cover": [
+    "Portada",
+    "Portada"
+  ],
+  "Corporate": [
+    "Corporativo",
+    "Corporatiu"
+  ],
+  "Brand color": [
+    "Color corporativo",
+    "Color corporatiu"
+  ],
+  "Default color": [
+    "Color predeterminado",
+    "Color predeterminat"
+  ],
+  "Logo width": [
+    "Ancho del logotipo",
+    "Amplada del logotip"
+  ],
+  "Logo height": [
+    "Alto del logotipo",
+    "Alçada del logotip"
+  ],
+  "Welcome title": [
+    "Título de bienvenida",
+    "Títol de benvinguda"
+  ],
+  "Panel title": [
+    "Título del panel",
+    "Títol del panell"
+  ],
+  "Welcome subtitle": [
+    "Subtítulo de bienvenida",
+    "Subtítol de benvinguda"
+  ],
+  "Panel subtitle": [
+    "Subtítulo del panel",
+    "Subtítol del panell"
+  ],
+  "Background image": [
+    "Imagen de fondo",
+    "Imatge de fons"
+  ],
+  "Remove background": [
+    "Eliminar fondo",
+    "Elimina el fons"
+  ],
+  "Mobile navigation": [
+    "Navegación móvil",
+    "Navegació mòbil"
+  ],
+  "Choose how the workspace opens on phones. The desktop menu stays the same.": [
+    "Modifica el inicio del workspace en smartphones. El menú de escritorio no cambia.",
+    "Tria com s’obre l’espai de treball al mòbil. El menú d’escriptori no canvia."
+  ],
+  "Classic list": [
+    "Listado clásico",
+    "Llista clàssica"
+  ],
+  "Cards": [
+    "Tarjetas",
+    "Targetes"
+  ],
+  "Two": [
+    "Dos",
+    "Dues"
+  ],
+  "Three": [
+    "Tres",
+    "Tres"
+  ],
+  "Compact": [
+    "Compacto",
+    "Compacte"
+  ],
+  "Neutral": [
+    "Neutro",
+    "Neutre"
+  ],
+  "Icons on colored backgrounds": [
+    "Iconos con fondo de color",
+    "Icones amb fons de color"
+  ],
+  "Colored cards": [
+    "Tarjetas de color",
+    "Targetes de color"
+  ],
+  "These sample sign-in controls do not submit credentials.": [
+    "Los controles de autenticación son ilustrativos y no envían credenciales.",
+    "Els controls d’accés de mostra no envien credencials."
+  ],
+  "Welcome": [
+    "Bienvenido",
+    "Benvingut"
+  ],
+  "The default sign-in page will be used.": [
+    "Se utilizará la pantalla de acceso predeterminada.",
+    "S’utilitzarà la pantalla d’accés predeterminada."
+  ],
+  "Processing…": [
+    "Procesando…",
+    "S’està processant…"
+  ],
+  "Publish changes": [
+    "Publicar cambios",
+    "Publica els canvis"
+  ],
+  "Discard changes": [
+    "Descartar cambios",
+    "Descarta els canvis"
+  ],
+  "Restore defaults": [
+    "Restaurar valores",
+    "Restaura els valors predeterminats"
+  ],
+  "Check the settings before publishing.": [
+    "Revisa los valores antes de publicar.",
+    "Revisa els valors abans de publicar."
+  ],
+  "Branding": [
+    "Personalización",
+    "Personalització"
+  ],
+  "Loading workspace…": [
+    "Cargando workspace…",
+    "S’està carregant l’espai de treball…"
+  ],
+  "By using this service, you agree to the": [
+    "Al usar este servicio, aceptas los",
+    "En utilitzar aquest servei, acceptes les"
+  ],
+  "Your email and calendar contacts are added and kept up to date automatically.": [
+    "Tus contactos del correo y del calendario se añaden y se actualizan automáticamente.",
+    "Els contactes del correu i del calendari s’afegeixen i s’actualitzen automàticament."
+  ],
+  "Page not found": [
+    "Página no encontrada",
+    "No s’ha trobat la pàgina"
+  ],
+  "Add these records at your DNS provider. They will be checked automatically.": [
+    "Añade estos registros en tu proveedor de DNS. Se comprobarán automáticamente.",
+    "Afegeix aquests registres al proveïdor de DNS. Es comprovaran automàticament."
+  ],
+  "Hire a partner to help you set up and customize your CRM.": [
+    "Contrata a un especialista para configurar y personalizar tu CRM.",
+    "Contracta un especialista per configurar i personalitzar el teu CRM."
+  ],
+  "Automatically selected for this mode.": [
+    "Selección automática para este modo.",
+    "Selecció automàtica per a aquest mode."
+  ],
+  "Model used in the AI chat": [
+    "Modelo utilizado en el chat de IA",
+    "Model utilitzat al xat d’IA"
+  ],
+  "Each level uses the best model that meets your requirements": [
+    "Cada nivel utiliza el mejor modelo que cumple tus requisitos",
+    "Cada nivell utilitza el millor model que compleix els teus requisits"
+  ],
+  "Count clicks by routing campaign links through the CRM before opening the destination page.": [
+    "Cuenta los clics redirigiendo los enlaces de campaña a través del CRM antes de abrir la página de destino.",
+    "Compta els clics redirigint els enllaços de campanya a través del CRM abans d’obrir la pàgina de destinació."
+  ],
+  "The default data model for all workspaces.": [
+    "Modelo de datos predeterminado para todos los espacios de trabajo.",
+    "Model de dades predeterminat per a tots els espais de treball."
+  ],
+  "Access your workspace through MCP": [
+    "Accede a tu espacio de trabajo mediante MCP",
+    "Accedeix al teu espai de treball mitjançant MCP"
+  ],
+  "This application has not been reviewed. Use it at your own risk.": [
+    "Esta aplicación no se ha revisado. Úsala bajo tu responsabilidad.",
+    "Aquesta aplicació no s’ha revisat. Utilitza-la sota la teva responsabilitat."
+  ],
+  "Card style": [
+    "Estilo de las tarjetas",
+    "Estil de les targetes"
+  ],
+  "Could not open the billing portal. Please retry or contact support.": [
+    "No se ha podido abrir el portal de facturación. Vuelve a intentarlo o contacta con soporte.",
+    "No s’ha pogut obrir el portal de facturació. Torna-ho a provar o contacta amb el servei de suport."
+  ],
+  "Could not start checkout. Please retry or contact support.": [
+    "No se ha podido iniciar el pago. Vuelve a intentarlo o contacta con soporte.",
+    "No s’ha pogut iniciar el pagament. Torna-ho a provar o contacta amb el servei de suport."
+  ],
+  "Subscription error. Please retry or contact support.": [
+    "Error de suscripción. Vuelve a intentarlo o contacta con soporte.",
+    "Error de subscripció. Torna-ho a provar o contacta amb el servei de suport."
+  ],
+  "Could not end the trial. Please contact support.": [
+    "No se ha podido finalizar el periodo de prueba. Contacta con soporte.",
+    "No s’ha pogut finalitzar el període de prova. Contacta amb el servei de suport."
+  ]
+}

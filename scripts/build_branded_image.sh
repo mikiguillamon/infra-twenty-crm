@@ -34,7 +34,7 @@ docker run --rm --network none --mount "type=bind,source=$root,target=/jff-src,r
 
 mkdir -p "$source_dir/jff-branding-tools"
 mkdir -p "$source_dir/jff-http"
-cp "$root/branding/http/"{package.json,package-lock.json,responses.cjs,precompress.cjs,locale.cjs} "$source_dir/jff-http/"
+cp "$root/branding/http/"{package.json,package-lock.json,identity.cjs,responses.cjs,precompress.cjs,locale.cjs} "$source_dir/jff-http/"
 cp "$root/branding/frontend/WorkspaceBrandingConfig.ts" "$root/branding/runtime/publish-config.mjs" "$source_dir/jff-branding-tools/"
 
 upstream_dockerfile="$source_dir/packages/twenty-docker/twenty/Dockerfile"
@@ -77,6 +77,11 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   grep -q isWorkspaceAdmin "$engine/core-modules/user-workspace/user-workspace.entity.js"
   grep -q isWorkspaceAdmin "$engine/metadata-modules/permissions/permissions.service.js"
   grep -q isWorkspaceAdmin "$engine/metadata-modules/role/utils/fromUserWorkspacePermissionsToUserWorkspacePermissionsDto.js"
+  grep -q "renderIdentity" "$engine/core-modules/frontend/frontend.service.js"
+  grep -q "getInvitationTitle" "$engine/core-modules/workspace-invitation/services/workspace-invitation.service.js"
+  grep -q "<title>CRM</title>" "$front/index.html"
+  test ! -f "$front/manifest.json"
+  test ! -d "$front/images/icons"
   test -s "$front/../jff-http/responses.cjs"
   grep -q "jff-http/responses.cjs" "$front/../main.js"
   grep -q "/assets/locale-" "$front/index.html"
@@ -162,6 +167,6 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   " "$front"
 '
 docker run --rm --network none --mount "type=bind,source=$root,target=/jff-src,readonly" \
-  --entrypoint node "$image" --test /jff-src/tests/test_branding_runtime.mjs /jff-src/tests/test_transfer.mjs
+  --entrypoint node "$image" --test /jff-src/tests/test_branding_runtime.mjs /jff-src/tests/test_transfer.mjs /jff-src/tests/test_identity.mjs
 
 echo "Validated $image based on $base_digest"
