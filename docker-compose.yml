@@ -25,7 +25,7 @@ x-twenty-env: &twenty-env
   APP_CLAIM_GITHUB_CLIENT_SECRET: ${APP_CLAIM_GITHUB_CLIENT_SECRET:?Required}
   EMAIL_DRIVER: "smtp"
   EMAIL_FROM_ADDRESS: "${EMAIL_FROM_ADDRESS:?Required}"
-  EMAIL_FROM_NAME: "${EMAIL_FROM_NAME:-Twenty CRM}"
+  EMAIL_FROM_NAME: "${EMAIL_FROM_NAME:-CRM}"
   EMAIL_SMTP_HOST: "${EMAIL_SMTP_HOST:?Required}"
   EMAIL_SMTP_PORT: "${EMAIL_SMTP_PORT:-587}"
   EMAIL_SMTP_USER: "${EMAIL_SMTP_USER:?Required}"
@@ -39,7 +39,7 @@ x-log-options: &log-options
 
 services:
   twenty-web:
-    image: ${TWENTY_WEB_IMAGE_REPOSITORY:-twentycrm/twenty}:${TWENTY_IMAGE_TAG:?Pin the validated Twenty version}${TWENTY_WEB_IMAGE_TAG_SUFFIX:-}
+    image: &twenty-image ${TWENTY_WEB_IMAGE_REPOSITORY:-twentycrm/twenty}:${TWENTY_IMAGE_TAG:?Pin the validated Twenty version}${TWENTY_WEB_IMAGE_TAG_SUFFIX:-}
     entrypoint:
       - /bin/sh
       - -ec
@@ -99,7 +99,8 @@ services:
     logging: *log-options
     
   twenty-worker:
-    image: twentycrm/twenty:${TWENTY_IMAGE_TAG:?Pin the validated Twenty version}
+    # Scheduled emails are rendered in the worker. Use the same templates as the web service.
+    image: *twenty-image
     command: ["yarn", "worker:prod"]
     restart: unless-stopped
     init: true

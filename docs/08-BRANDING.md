@@ -1,8 +1,47 @@
 # Twenty Branding — deployment, runtime configuration and rollback
 
-Twenty Branding extends the frontend and web server of the exact official
-Twenty release in `branding/upstream.json`. It retains the upstream workers,
-database schema, authentication forms and authentication providers.
+The overlay targets the official release pinned in `branding/upstream.json`.
+It retains the upstream database schema, authentication providers and jobs.
+
+## Workspace identity and invitations in v2.50.0-branding.14
+
+Upload the workspace logo in **Settings → Branding**. The logo saves
+independently of the sign-in layout. Hiding it in that layout leaves the
+browser icon, link previews, mobile shortcuts and invitation card intact.
+
+The web service resolves the request domain before returning HTML, icons
+or a manifest. Open Graph and Twitter use the canonical workspace origin
+and a public 512 px PNG. These URLs contain no record paths or invitation
+tokens. The file lookup uses only the resolved workspace's current core
+picture. A bounded cache keys PNGs by workspace, logo file and size.
+The instance domain and workspaces without a usable logo get a neutral
+icon. A missing workspace name falls back to CRM. The sign-in screen can
+also use initials. Existing installed shortcuts and external preview
+caches can retain old images until refreshed.
+
+The invitation uses the sender's locale for the subject, heading, body,
+button and alt text. `branding/emails/invitations.json` supplies the two
+new messages in every real email locale. Lingui builds its own pseudo
+locale. The overlay checks for locale drift. No product masthead or footer
+is included in the shared transactional email layout. Existing authenticator
+entries retain their labels. New enrollments use the workspace name.
+Third-party integrations, legal documents and source notices retain their
+own identities.
+
+The Compose web and worker services now use the same selected image so
+scheduled and immediate messages use the same templates. Keep the existing
+worker command and migration flags. The default sender name is CRM.
+An explicit `EMAIL_FROM_NAME` setting takes precedence for system mail.
+Invitation mail uses the inviting member's name and the configured sending
+address.
+
+After the image has passed CI and been published, select
+`TWENTY_WEB_IMAGE_TAG_SUFFIX=-branding.14` with the branded repository
+and `TWENTY_IMAGE_TAG=v2.50.0`. Verify both service digests. Check an
+unauthenticated deep link on two domains, the manifest, a logo change
+and a test invitation. Avoid submitting invitation URLs to third-party
+preview debuggers. To roll back, restore the previous suffix for both
+services and redeploy. No data migration is needed.
 
 ## Menu visibility and loading in v2.50.0-branding.13
 

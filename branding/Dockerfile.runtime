@@ -3,11 +3,15 @@ FROM front-deps AS jff-http-deps
 WORKDIR /jff-http
 COPY jff-http/package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-COPY jff-http/responses.cjs jff-http/precompress.cjs ./
+COPY jff-http/identity.cjs jff-http/responses.cjs jff-http/precompress.cjs ./
 
 FROM twenty-front-build AS jff-encoded
 COPY jff-http/precompress.cjs jff-http/locale.cjs /
-RUN node /locale.cjs /app/packages/twenty-front/build && \
+# Old shortcuts are served dynamically. Never ship a static vendor fallback.
+RUN rm -rf /app/packages/twenty-front/build/images/icons \
+    /app/packages/twenty-front/build/images/integrations/twenty-logo.svg \
+    /app/packages/twenty-front/build/manifest.json && \
+    node /locale.cjs /app/packages/twenty-front/build && \
     node /precompress.cjs /app/packages/twenty-front/build/assets /jff-encoded
 
 FROM ${TWENTY_BASE_IMAGE} AS jff-branded
@@ -21,7 +25,14 @@ COPY --from=jff-http-deps /jff-http/ /app/packages/twenty-server/dist/jff-http/
 COPY --from=jff-encoded /jff-encoded/ /app/packages/twenty-server/dist/jff-encoded/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/main.js /app/packages/twenty-server/dist/main.js
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/workspace/ /app/packages/twenty-server/dist/engine/core-modules/workspace/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-emails/dist/ /app/packages/twenty-emails/dist/
 WORKDIR /app/packages/twenty-server/dist/engine
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/two-factor-authentication/two-factor-authentication.service.js ./core-modules/two-factor-authentication/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/billing/reminders/services/billing-reminder.service.js ./core-modules/billing/reminders/services/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/email-verification/services/email-verification.service.js ./core-modules/email-verification/services/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/frontend/ ./core-modules/frontend/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/workspace-invitation/services/workspace-invitation.service.js ./core-modules/workspace-invitation/services/
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/approved-access-domain/services/approved-access-domain.service.js ./core-modules/approved-access-domain/services/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/user/user.resolver.js ./core-modules/user/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/user-workspace/user-workspace.entity.js ./core-modules/user-workspace/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/metadata-modules/permissions/permissions.service.js ./metadata-modules/permissions/

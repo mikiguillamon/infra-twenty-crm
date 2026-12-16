@@ -1,3 +1,4 @@
+import { useLingui } from '@lingui/react/macro';
 import { gql } from '@apollo/client';
 import { useApolloClient } from '@apollo/client/react';
 import { styled } from '@linaria/react';
@@ -140,6 +141,7 @@ const convertImage = async (file: File): Promise<string> => {
 };
 
 const Editor = ({ workspaceId }: { workspaceId: string }) => {
+  const { t } = useLingui();
   const client = useApolloClient();
   const workspace = useAtomStateValue(currentWorkspaceState);
   const [saved, setSaved] = useState<WorkspaceBrandingConfig | null>(null);
@@ -165,7 +167,7 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
           setSaved(value); setDraft(value); setPng(null);
         }
       })
-      .catch(() => { if (active) setError('No se ha podido cargar la personalización.'); })
+      .catch(() => { if (active) setError(t`Could not load branding.`); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [client, workspaceId, reload]);
@@ -179,7 +181,7 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
   const previewConfig = { ...draft, ...(png ? {backgroundImage: 'data:image/png;base64,' + png} : {}) };
   const run = async (reset: boolean) => {
     if (inFlight.current || !saved || (!reset && !valid)) return;
-    if (reset && !window.confirm('¿Restaurar los valores predeterminados del workspace?')) return;
+    if (reset && !window.confirm(t`Restore the default workspace branding?`)) return;
     inFlight.current = true; setBusy(true); setError(''); setMessage('');
     try {
       const response = reset
@@ -194,30 +196,30 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
       const value = decode(raw);
       rememberMobileNavigation(workspaceId, value);
       setSaved(value); setDraft(value); setPng(null);
-      setMessage(reset ? 'Configuración restaurada.' : 'Personalización publicada.');
-    } catch { setError('No se han podido publicar los cambios. Se conserva tu borrador.'); }
+      setMessage(reset ? t`Settings restored.` : t`Branding published.`);
+    } catch { setError(t`Could not publish changes. Your draft is still available.`); }
     finally { inFlight.current = false; setBusy(false); }
   };
   const upload = async (file: File) => {
     if (inFlight.current) return;
     inFlight.current = true; setBusy(true); setError(''); setMessage('');
     try { setPng(await convertImage(file)); }
-    catch { setError('No se ha podido procesar la imagen. Selecciona un PNG, JPEG o WebP de menos de 10 MB.'); }
+    catch { setError(t`Could not process the image. Select a PNG, JPEG or WebP under 10 MB.`); }
     finally { inFlight.current = false; setBusy(false); }
   };
-  if (loading) return <Status role="status">Cargando personalización…</Status>;
-  if (!saved) return <><Status role="alert">{error}</Status><Action type="button" onClick={() => setReload(x => x + 1)}>Reintentar</Action></>;
+  if (loading) return <Status role="status">{t`Loading branding…`}</Status>;
+  if (!saved) return <><Status role="alert">{error}</Status><Action type="button" onClick={() => setReload(x => x + 1)}>{t`Retry`}</Action></>;
   return <>
     <Section.Root>
-      <Section.Header title="Logotipo del workspace" description="Se utiliza el mismo logotipo en el CRM y en la pantalla de acceso." />
+      <Section.Header title={t`Workspace logo`} description={t`This logo appears in the CRM, on the sign-in page, in browser tabs, shared links and invitations.`} />
       <WorkspaceLogoUploader />
     </Section.Root>
     <Section.Root>
-      <Section.Header title="Pantalla de acceso" description="Los cambios del diseño no se publican hasta que los guardes. La personalización publicada es pública. El logotipo se guarda por separado con el cargador nativo de Twenty." />
+      <Section.Header title={t`Sign-in page`} description={t`Published branding is public. Save your changes to publish the design. The logo is saved separately.`} />
       <fieldset disabled={busy} style={{border: 0, margin: 0, padding: 0, minWidth: 0}}>
         <Actions>
-          <label><input type="checkbox" checked={draft.enabled} onChange={event => change('enabled', event.target.checked)} /> Activar personalización</label>
-          <label><input type="checkbox" checked={draft.showWorkspaceLogo} onChange={event => change('showWorkspaceLogo', event.target.checked)} /> Mostrar logotipo</label>
+          <label><input type="checkbox" checked={draft.enabled} onChange={event => change('enabled', event.target.checked)} /> {t`Enable branding`}</label>
+          <label><input type="checkbox" checked={draft.showWorkspaceLogo} onChange={event => change('showWorkspaceLogo', event.target.checked)} /> {t`Show logo`}</label>
         </Actions>
         <FormGrid style={{marginTop: 16}}>
           {(['minimal', 'split', 'cover', 'corporate'] as const).map(layout => (
@@ -229,35 +231,35 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
                 <rect x={layout === 'split' || layout === 'corporate' ? 28 : 17} y="7" width="10" height="5" rx="1" fill="currentColor" />
                 <rect x={layout === 'split' || layout === 'corporate' ? 26 : 15} y="15" width="14" height="3" rx="1" fill="currentColor" opacity=".45" />
               </svg>
-              {layout === 'minimal' ? 'Minimal' : layout === 'split' ? 'Dividido' : layout === 'cover' ? 'Portada' : 'Corporativo'}
+              {layout === 'minimal' ? t`Minimal` : layout === 'split' ? t`Split` : layout === 'cover' ? t`Cover` : t`Corporate`}
             </Action>
           ))}
         </FormGrid>
         <FormGrid style={{marginTop: 16}}>
-          <Field>Tema<select value={draft.theme} onChange={event => change('theme', event.target.value as WorkspaceBrandingConfig['theme'])}>
-            <option value="system">Automático</option><option value="light">Claro</option><option value="dark">Oscuro</option>
+          <Field>{t`Theme`}<select value={draft.theme} onChange={event => change('theme', event.target.value as WorkspaceBrandingConfig['theme'])}>
+            <option value="system">{t`Automatic`}</option><option value="light">{t`Light`}</option><option value="dark">{t`Dark`}</option>
           </select></Field>
-          <Field>Color corporativo<input type="color" value={draft.accentColor ?? '#263238'} onChange={event => change('accentColor', event.target.value)} />
-            <Action type="button" onClick={() => change('accentColor', null)}>Color predeterminado</Action></Field>
-          <Field>Ancho del logotipo ({draft.logoWidth}px)<input type="range" min="96" max="320" value={draft.logoWidth} onChange={event => change('logoWidth', Number(event.target.value))} /></Field>
-          <Field>Alto del logotipo ({draft.logoHeight}px)<input type="range" min="48" max="160" value={draft.logoHeight} onChange={event => change('logoHeight', Number(event.target.value))} /></Field>
-          <Field>Título de bienvenida<input maxLength={100} value={draft.title ?? ''} onChange={event => change('title', event.target.value || null)} /></Field>
-          <Field>Título del panel<input maxLength={100} value={draft.panelTitle ?? ''} onChange={event => change('panelTitle', event.target.value || null)} /></Field>
-          <Field>Subtítulo de bienvenida<textarea maxLength={300} value={draft.subtitle ?? ''} onChange={event => change('subtitle', event.target.value || null)} /></Field>
-          <Field>Subtítulo del panel<textarea maxLength={300} value={draft.panelSubtitle ?? ''} onChange={event => change('panelSubtitle', event.target.value || null)} /></Field>
-          <Field>Imagen de fondo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file);}} /></Field>
-          <Actions><Action type="button" onClick={() => {setPng(null); change('backgroundImage', null);}} disabled={!draft.backgroundImage && !png}>Eliminar fondo</Action></Actions>
+          <Field>{t`Brand color`}<input type="color" value={draft.accentColor ?? '#263238'} onChange={event => change('accentColor', event.target.value)} />
+            <Action type="button" onClick={() => change('accentColor', null)}>{t`Default color`}</Action></Field>
+          <Field>{t`Logo width`} ({draft.logoWidth}px)<input type="range" min="96" max="320" value={draft.logoWidth} onChange={event => change('logoWidth', Number(event.target.value))} /></Field>
+          <Field>{t`Logo height`} ({draft.logoHeight}px)<input type="range" min="48" max="160" value={draft.logoHeight} onChange={event => change('logoHeight', Number(event.target.value))} /></Field>
+          <Field>{t`Welcome title`}<input maxLength={100} value={draft.title ?? ''} onChange={event => change('title', event.target.value || null)} /></Field>
+          <Field>{t`Panel title`}<input maxLength={100} value={draft.panelTitle ?? ''} onChange={event => change('panelTitle', event.target.value || null)} /></Field>
+          <Field>{t`Welcome subtitle`}<textarea maxLength={300} value={draft.subtitle ?? ''} onChange={event => change('subtitle', event.target.value || null)} /></Field>
+          <Field>{t`Panel subtitle`}<textarea maxLength={300} value={draft.panelSubtitle ?? ''} onChange={event => change('panelSubtitle', event.target.value || null)} /></Field>
+          <Field>{t`Background image`}<input type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {const file = event.target.files?.[0]; event.target.value = ''; if (file) void upload(file);}} /></Field>
+          <Actions><Action type="button" onClick={() => {setPng(null); change('backgroundImage', null);}} disabled={!draft.backgroundImage && !png}>{t`Remove background`}</Action></Actions>
         </FormGrid>
       </fieldset>
     </Section.Root>
     <Section.Root>
-      <Section.Header title="Navegación móvil" description="Modifica el inicio del workspace en smartphones. El menú de escritorio no cambia." />
+      <Section.Header title={t`Mobile navigation`} description={t`Choose how the workspace opens on phones. The desktop menu stays the same.`} />
       <FormGrid>
-        <Field>Diseño<select disabled={busy} value={draft.mobileNavigation} onChange={event => change('mobileNavigation', event.target.value as WorkspaceBrandingConfig['mobileNavigation'])}><option value="list">Listado clásico</option><option value="cards">Tarjetas</option></select></Field>
+        <Field>{t`Layout`}<select disabled={busy} value={draft.mobileNavigation} onChange={event => change('mobileNavigation', event.target.value as WorkspaceBrandingConfig['mobileNavigation'])}><option value="list">{t`Classic list`}</option><option value="cards">{t`Cards`}</option></select></Field>
         {draft.mobileNavigation === 'cards' && <>
-          <Field>Columnas<select disabled={busy} value={draft.mobileColumns} onChange={event => change('mobileColumns', Number(event.target.value) as 2 | 3)}><option value="2">Dos</option><option value="3">Tres</option></select></Field>
-          <Field>Tamaño<select disabled={busy} value={draft.mobileCardSize} onChange={event => change('mobileCardSize', event.target.value as WorkspaceBrandingConfig['mobileCardSize'])}><option value="small">Compacto</option><option value="medium">Mediano</option><option value="large">Grande</option></select></Field>
-          <Field>Estilo<select disabled={busy} value={draft.mobileCardStyle} onChange={event => change('mobileCardStyle', event.target.value as WorkspaceBrandingConfig['mobileCardStyle'])}><option value="neutral">Neutro</option><option value="soft">Iconos con fondo de color</option><option value="colored">Tarjetas de color</option></select></Field>
+          <Field>{t`Columns`}<select disabled={busy} value={draft.mobileColumns} onChange={event => change('mobileColumns', Number(event.target.value) as 2 | 3)}><option value="2">{t`Two`}</option><option value="3">{t`Three`}</option></select></Field>
+          <Field>{t`Size`}<select disabled={busy} value={draft.mobileCardSize} onChange={event => change('mobileCardSize', event.target.value as WorkspaceBrandingConfig['mobileCardSize'])}><option value="small">{t`Compact`}</option><option value="medium">{t`Medium`}</option><option value="large">{t`Large`}</option></select></Field>
+          <Field>{t`Card style`}<select disabled={busy} value={draft.mobileCardStyle} onChange={event => change('mobileCardStyle', event.target.value as WorkspaceBrandingConfig['mobileCardStyle'])}><option value="neutral">{t`Neutral`}</option><option value="soft">{t`Icons on colored backgrounds`}</option><option value="colored">{t`Colored cards`}</option></select></Field>
         </>}
       </FormGrid>
       {draft.mobileNavigation === 'cards' && (
@@ -267,39 +269,40 @@ const Editor = ({ workspaceId }: { workspaceId: string }) => {
       )}
     </Section.Root>
     <Section.Root>
-      <Section.Header title="Vista previa" description="Los controles de autenticación son ilustrativos y no envían credenciales." />
+      <Section.Header title={t`Preview`} description={t`These sample sign-in controls do not submit credentials.`} />
       <Actions>
-        <Action type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>Escritorio</Action>
-        <Action type="button" aria-pressed={mobile} onClick={() => setMobile(true)}>Móvil</Action>
+        <Action type="button" aria-pressed={!mobile} onClick={() => setMobile(false)}>{t`Desktop`}</Action>
+        <Action type="button" aria-pressed={mobile} onClick={() => setMobile(true)}>{t`Mobile`}</Action>
       </Actions>
       <Preview data-mobile={mobile ? 'true' : 'false'}>
         <WorkspaceLoginFrame active config={previewConfig} workspaceName={workspace?.displayName} previewViewport={mobile ? 'mobile' : 'desktop'}>
           <StyledAuthContent>
             {draft.enabled && draft.showWorkspaceLogo && <WorkspaceLoginLogo logo={workspace?.logo} name={workspace?.displayName} width={draft.logoWidth} height={draft.logoHeight} onClick={() => undefined} />}
-            <h2 style={{textAlign:'center',overflowWrap:'anywhere'}}>{draft.enabled && draft.title ? draft.title : 'Bienvenido'}</h2>
+            <h2 style={{textAlign:'center',overflowWrap:'anywhere'}}>{draft.enabled && draft.title ? draft.title : t`Welcome`}</h2>
             {draft.enabled && draft.subtitle && <WorkspaceLoginSubtitle>{draft.subtitle}</WorkspaceLoginSubtitle>}
-            <PreviewFields aria-hidden="true"><div>Correo electrónico</div><div>Continuar</div></PreviewFields>
-            {!draft.enabled && <Status>Se utilizará la pantalla de acceso nativa de Twenty.</Status>}
+            <PreviewFields aria-hidden="true"><div>{t`Email`}</div><div>{t`Continue`}</div></PreviewFields>
+            {!draft.enabled && <Status>{t`The default sign-in page will be used.`}</Status>}
           </StyledAuthContent>
         </WorkspaceLoginFrame>
       </Preview>
     </Section.Root>
     <Actions>
-      <Action type="button" data-primary="true" disabled={busy || !dirty || !valid} onClick={() => void run(false)}>{busy ? 'Procesando…' : 'Publicar cambios'}</Action>
-      <Action type="button" disabled={busy || !dirty} onClick={() => {setDraft(saved);setPng(null);setMessage('');setError('');}}>Descartar cambios</Action>
-      <Action type="button" disabled={busy} onClick={() => void run(true)}>Restaurar valores</Action>
+      <Action type="button" data-primary="true" disabled={busy || !dirty || !valid} onClick={() => void run(false)}>{busy ? t`Processing…` : t`Publish changes`}</Action>
+      <Action type="button" disabled={busy || !dirty} onClick={() => {setDraft(saved);setPng(null);setMessage('');setError('');}}>{t`Discard changes`}</Action>
+      <Action type="button" disabled={busy} onClick={() => void run(true)}>{t`Restore defaults`}</Action>
     </Actions>
-    {!valid && <Status role="alert">Revisa los valores antes de publicar.</Status>}
+    {!valid && <Status role="alert">{t`Check the settings before publishing.`}</Status>}
     {error && <Status role="alert">{error}</Status>}
     {message && <Status role="status">{message}</Status>}
   </>;
 };
 
 export const SettingsWorkspaceBranding = () => {
+  const { t } = useLingui();
   const workspace = useAtomStateValue(currentWorkspaceState);
-  return <SettingsPageLayout title="Personalización" links={[{children: 'Workspace'}, {children: 'Personalización'}]}>
+  return <SettingsPageLayout title={t`Branding`} links={[{children: t`Workspace`}, {children: t`Branding`}]}>
     <SettingsPageContainer>
-      {workspace?.id ? <Editor key={workspace.id} workspaceId={workspace.id} /> : <Status role="status">Cargando workspace…</Status>}
+      {workspace?.id ? <Editor key={workspace.id} workspaceId={workspace.id} /> : <Status role="status">{t`Loading workspace…`}</Status>}
     </SettingsPageContainer>
   </SettingsPageLayout>;
 };

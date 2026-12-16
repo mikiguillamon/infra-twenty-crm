@@ -23,10 +23,16 @@ export const useWorkspaceBrowserIdentity = () => {
     publicWorkspace,
   );
 
-  let favicon: string | null = null;
+  // Only the file ID versions the URL. The server always selects the logo
+  // from the request host, including during hydration and after a domain move.
+  let favicon = identity ? '/workspace-icon-48.png?v=default' : null;
   if (identity?.logo) {
     try {
-      favicon = safeWorkspaceFaviconUrl(getAbsoluteImageUrl(identity.logo), origin);
+      const url = safeWorkspaceFaviconUrl(getAbsoluteImageUrl(identity.logo), origin);
+      const fileId = url && new URL(url).pathname.split('/').pop();
+      if (fileId && /^[a-f0-9-]{36}$/i.test(fileId)) {
+        favicon = '/workspace-icon-48.png?v=' + fileId;
+      }
     } catch {
       // Invalid or unavailable logo URLs must not interrupt app rendering.
     }
