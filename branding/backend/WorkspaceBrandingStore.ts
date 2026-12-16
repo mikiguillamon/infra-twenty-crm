@@ -26,14 +26,14 @@ const readBounded = async (target: string, limit: number): Promise<string | null
     file = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     const stat = await file.stat();
     if (!stat.isFile() || stat.size > limit) throw new Error('Invalid branding file');
-    const buffer = Buffer.alloc(limit + 1);
+    const buffer = Buffer.alloc(stat.size + 1);
     let offset = 0;
     while (offset < buffer.length) {
       const { bytesRead } = await file.read(buffer, offset, buffer.length - offset, offset);
       if (bytesRead === 0) break;
       offset += bytesRead;
     }
-    if (offset > limit) throw new Error('Branding file too large');
+    if (offset !== stat.size) throw new Error('Branding file changed while reading');
     return new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, offset));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
@@ -52,7 +52,19 @@ const legacyDocument = async (target: string): Promise<unknown> => {
   }
 };
 
+const navigationIds = (ids: unknown): string[] => {
+  if (!Array.isArray(ids) || ids.length > 1000 ||
+      !ids.every(id => typeof id === 'string' && UUID.test(id))) {
+    throw new Error('Invalid menu item identifiers');
+  }
+  return ids.map(id => id.toLowerCase());
+};
+
 export class WorkspaceBrandingStore {
+  // The deployment has one web process. Serialize admin edits per workspace
+  // and apply only the changed IDs, preserving concurrent edits to other rows.
+  private readonly visibilityWrites = new Map<string, Promise<string[]>>();
+
   constructor(private readonly root: string, private readonly legacyRoot = LEGACY_ROOT) {}
 
   private path(workspaceId: string): string {
@@ -136,6 +148,11 @@ export class WorkspaceBrandingStore {
     const output = JSON.stringify({ schemaVersion: 1, ...parsed });
     const record = JSON.stringify({ document: output, png });
     if (Buffer.byteLength(record, 'utf8') > MAX_RECORD_BYTES) throw new Error('Branding record too large');
+    await this.writeAtomic(target, record);
+    return output;
+  }
+
+  private async writeAtomic(target: string, record: string): Promise<void> {
     await this.ensureRoot();
     const temporary = join(this.root, '.jff-' + randomUUID() + '.tmp');
     const file = await open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
@@ -150,7 +167,35 @@ export class WorkspaceBrandingStore {
     } finally {
       await rm(temporary, { force: true });
     }
-    return output;
+  }
+
+  async readNavigationVisibility(workspaceId: string): Promise<string[]> {
+    const target = this.path(workspaceId) + '.visibility';
+    await this.ensureRoot();
+    const raw = await readBounded(target, 48 * 1024);
+    return raw === null ? [] : navigationIds(JSON.parse(raw));
+  }
+
+  async updateNavigationVisibility(workspaceId: string, restrict: string[], release: string[]): Promise<string[]> {
+    const target = this.path(workspaceId) + '.visibility';
+    const add = navigationIds(restrict);
+    const remove = navigationIds(release);
+    const update = async () => {
+      const ids = new Set(await this.readNavigationVisibility(workspaceId));
+      for (const id of remove) ids.delete(id);
+      for (const id of add) ids.add(id);
+      const result = navigationIds([...ids]);
+      await this.writeAtomic(target, JSON.stringify(result));
+      return result;
+    };
+    const previous = this.visibilityWrites.get(target);
+    const pending = previous ? previous.then(update, update) : update();
+    this.visibilityWrites.set(target, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.visibilityWrites.get(target) === pending) this.visibilityWrites.delete(target);
+    }
   }
 
   async reset(workspaceId: string): Promise<string> {

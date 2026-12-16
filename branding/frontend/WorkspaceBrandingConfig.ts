@@ -173,6 +173,7 @@ export const getWorkspaceBrandingLoadState = (
   hostname: string | null,
   id: string | null,
   resolved: ResolvedWorkspaceBranding | null,
+  saved?: ResolvedWorkspaceBranding | null,
 ): WorkspaceBrandingLoadState => {
   if (!enabled || hostname === null) {
     return { config: DEFAULT_WORKSPACE_BRANDING, isLoading: false };
@@ -182,6 +183,9 @@ export const getWorkspaceBrandingLoadState = (
     return { config: resolved.config, isLoading: false, unavailable: resolved.unavailable };
   }
 
+  if (id && saved?.hostname === hostname && saved.id === id && saved.config.mobileNavigation === 'cards') {
+    return { config: saved.config, isLoading: false };
+  }
   return { config: DEFAULT_WORKSPACE_BRANDING, isLoading: true };
 };
 

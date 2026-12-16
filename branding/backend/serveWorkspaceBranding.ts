@@ -33,7 +33,7 @@ export const serveWorkspaceBranding = async (request: Request, response: Respons
     if (data === null) { response.status(404).end(); return; }
     response.type('image/png').send(data);
   } catch {
-    // Preserve native login on corrupt, missing or unavailable config storage.
-    response.status(404).end();
+    // Only a confirmed absence can select inherited navigation.
+    response.status(503).end();
   } finally { inFlight--; }
 };

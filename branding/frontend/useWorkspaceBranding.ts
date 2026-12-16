@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_WORKSPACE_BRANDING,
   getWorkspaceBrandingLoadState,
@@ -81,6 +81,13 @@ export const useWorkspaceBrandingState = (
   const [resolved, setResolved] = useState<ResolvedWorkspaceBranding | null>(null);
   const [attempt, setAttempt] = useState(0);
 
+  // A list saved before the admin enabled cards must not mask a failed refresh.
+  const saved = useMemo(() => {
+    if (!enabled || !hostname || !id || surface !== 'navigation') return null;
+    const config = previousNavigation(id);
+    return config?.mobileNavigation === 'cards' ? { hostname, id, config } : null;
+  }, [enabled, hostname, id, surface, attempt]);
+
   useEffect(() => {
     if (!enabled || !hostname || (surface === 'navigation' && !id)) {
       setResolved(null);
@@ -89,32 +96,24 @@ export const useWorkspaceBrandingState = (
     const controller = new AbortController();
     const { signal } = controller;
     const retry = () => setAttempt(n => n + 1);
-    const previous = id && surface === 'navigation' ? previousNavigation(id) : null;
-    // On slow reloads the last confirmed cards remain usable. A cached list
-    // must never appear while a fresh cards configuration could still arrive.
-    const fallback = previous?.mobileNavigation === 'cards'
-      ? window.setTimeout(() => setResolved({ hostname, id, config: previous }), 150)
-      : undefined;
     void loadBranding(hostname, id, signal, surface).catch(() => null).then(config => {
-      window.clearTimeout(fallback);
       if (signal.aborted) return;
       if (id && surface === 'navigation') {
         if (config) rememberMobileNavigation(id, config);
         else window.addEventListener('online', retry, { once: true });
       }
       setResolved({
-        hostname, id, config: config ?? previous ?? DEFAULT_WORKSPACE_BRANDING,
-        unavailable: !config && !previous,
+        hostname, id, config: config ?? saved?.config ?? DEFAULT_WORKSPACE_BRANDING,
+        unavailable: !config && !saved,
       });
     });
     return () => {
-      window.clearTimeout(fallback);
       controller.abort();
       window.removeEventListener('online', retry);
     };
-  }, [enabled, hostname, id, surface, attempt]);
+  }, [enabled, hostname, id, surface, attempt, saved]);
 
-  const state = getWorkspaceBrandingLoadState(enabled, hostname, id, resolved);
+  const state = getWorkspaceBrandingLoadState(enabled, hostname, id, resolved, saved);
   return {
     ...state,
     retry: () => { setResolved(null); setAttempt(n => n + 1); },

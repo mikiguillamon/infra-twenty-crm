@@ -22,6 +22,7 @@ COPY --from=jff-encoded /jff-encoded/ /app/packages/twenty-server/dist/jff-encod
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/main.js /app/packages/twenty-server/dist/main.js
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/workspace/ /app/packages/twenty-server/dist/engine/core-modules/workspace/
 WORKDIR /app/packages/twenty-server/dist/engine
+COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/user/user.resolver.js ./core-modules/user/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/core-modules/user-workspace/user-workspace.entity.js ./core-modules/user-workspace/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/metadata-modules/permissions/permissions.service.js ./metadata-modules/permissions/
 COPY --chown=1000:1000 --from=twenty-server-build /app/packages/twenty-server/dist/engine/metadata-modules/role/utils/fromUserWorkspacePermissionsToUserWorkspacePermissionsDto.js ./metadata-modules/role/utils/

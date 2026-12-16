@@ -258,3 +258,42 @@ test('a cold outage cannot silently commit the default list before connectivity 
       hostname, id, config: DEFAULT_WORKSPACE_BRANDING, unavailable: true,
     })), 'loading');
 });
+
+test('confirmed cards render immediately for the same workspace during revalidation', () => {
+  const hostname = 'a.example.org';
+  const id = '12345678-1234-4234-8234-123456789abc';
+  const saved = { hostname, id, config: resolveWorkspaceBranding(null, {schemaVersion: 1, mobileNavigation:'cards'}) };
+  const render = (snapshot, resolved = null) => getMobileNavigationRenderMode(id, false,
+    getWorkspaceBrandingLoadState(true, hostname, id, resolved, snapshot));
+  assert.equal(render(saved), 'cards');
+  assert.equal(render({...saved, id:'other'}), 'loading');
+  assert.equal(render({...saved, hostname:'other.example.org'}), 'loading');
+  const list = {...saved, config:DEFAULT_WORKSPACE_BRANDING};
+  assert.equal(render(list), 'loading');
+  assert.equal(render(saved, list), 'list');
+});
+
+test('workspace restrictions follow IDs and folders, keeping unrelated favorites and order', async () => {
+  const { visibleNavigationItems } = await import('../branding/frontend/navigationVisibility.ts');
+  const items = [
+    {id:'dash'}, {id:'child',folderId:'folder'}, {id:'folder'}, {id:'admin',name:'Renamed'},
+    {id:'other',name:'Admin [TEMP]'}, {id:'star',userWorkspaceId:'member'},
+  ];
+  const ids = ['folder','admin'];
+  const member = visibleNavigationItems(items, false, ids);
+  assert.deepEqual(member.map(item => item.id), ['dash','other','star']);
+  const admin = visibleNavigationItems(items, true, ids);
+  assert.deepEqual(admin.map(item => item.id), items.map(item => item.id));
+  assert.deepEqual(admin.filter(item => item.adminOnly).map(item => item.id), ids);
+  assert.equal(items[2].adminOnly, undefined);
+  assert.deepEqual(visibleNavigationItems(items, false, undefined), []);
+  assert.deepEqual(visibleNavigationItems(items, false, []), items);
+});
+
+test('saving visibility only sends changes, including removals and new entries', async () => {
+  const { visibilityChanges } = await import('../branding/frontend/navigationVisibility.ts');
+  const before = [{id:'first', adminOnly:true}, {id:'deleted', adminOnly:true}, {id:'uncheck', adminOnly:true}];
+  const draft = [{...before[0],name:'renamed'}, {id:'uncheck',adminOnly:false}, {id:'new',adminOnly:true}];
+  assert.deepEqual(visibilityChanges(before,draft), {restrict:['new'],release:['deleted','uncheck']});
+  assert.deepEqual(visibilityChanges(before,before), {restrict:[],release:[]});
+});
