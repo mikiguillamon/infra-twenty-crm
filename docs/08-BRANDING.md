@@ -4,6 +4,38 @@ Twenty Branding extends the frontend and web server of the exact official
 Twenty release in `branding/upstream.json`. It retains the upstream workers,
 database schema, authentication forms and authentication providers.
 
+## Menu visibility and loading in v2.50.0-branding.13
+
+In **Edit navigation**, open a workspace row's **⋮** menu, select **Admins
+only** (Spanish **Solo administradores**, Catalan **Només administradors**)
+and save the layout. **Show to everyone** reverses the selection. Cancelling
+discards the draft. Existing rows start unrestricted. The setting follows
+the row ID across renames and reordering. A restricted folder hides its
+children. The shared navigation selector covers desktop, mobile cards, the
+classic list and the initial desktop destination.
+
+This is a menu preference. It does not revoke access through direct links,
+other shortcuts, personal favorites, search or APIs. Use Twenty permissions
+for data access. Only the standard workspace Admin can publish changes.
+Other sessions receive changes on their next current-user refresh or reload.
+
+The web process persists the restricted IDs separately in the existing
+managed storage volume as `<workspace-id>.json.visibility`. Include these
+files in backups. They are outside the public branding endpoints and survive
+a branding reset. The writer serializes edits within the single web process.
+Membership and visibility load in parallel in GetCurrentUser. An unreadable
+policy hides menu entries until a successful refresh. A missing file means
+there are no restricted rows. The new web client and server ship together.
+No database migration or worker change is required. Rolling back to .12
+disables visibility filtering and leaves the preference files in place.
+
+On signed-in visits the app preloads the shared layouts on / and the mobile
+home module on /home and narrow /. Only confirmed cards from the same
+workspace can appear before revalidation. A managed storage error returns
+503 so the client can retry. A genuine 404 still permits inheritance.
+Unchanged metadata collections skip redundant IndexedDB writes and cross-tab
+broadcasts. Changed collections retain the original refresh path.
+
 ## Navigation in v2.50.0-branding.12
 
 Only the standard workspace Admin role sees the Settings gear, mobile

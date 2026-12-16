@@ -2,6 +2,7 @@ import { useQuery } from '@apollo/client/react';
 import { type ComponentProps, createContext, createElement, useEffect, useSyncExternalStore } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
+import { MOBILE_VIEWPORT } from 'twenty-ui/theme';
 
 import { useIsLogged } from '@/auth/hooks/useIsLogged';
 import { FindOnePageLayoutDocument, PageLayoutType, WidgetType } from '~/generated-metadata/graphql';
@@ -12,6 +13,9 @@ export const DefaultLayout = lazyWithPreload(() =>
 );
 export const MainAppLayoutWithSidePanel = lazyWithPreload(() =>
   import('@/app/components/MainAppLayoutWithSidePanel').then(module => ({ default: module.MainAppLayoutWithSidePanel })),
+);
+export const MobileHomePage = lazyWithPreload(() =>
+  import('~/pages/mobile-home/MobileHomePage').then(module => ({ default: module.MobileHomePage })),
 );
 export const RecordIndexPage = lazyWithPreload(() =>
   import('~/pages/object-record/RecordIndexPage').then(module => ({ default: module.RecordIndexPage })),
@@ -60,13 +64,16 @@ export const JffWatchedLayoutId = createContext<string | undefined>(undefined);
 // Start code downloads while the locale and IndexedDB are being loaded.
 // The session flag is only a hint. Never fetch data or tokens here.
 export const preloadWorkspaceRoute = (pathname: string, inMainOutlet = false) => {
-  const page = matchPath(AppPath.PageLayoutPage, pathname) ? StandalonePageLayoutPage
+  const index = pathname === AppPath.Index;
+  const mobileIndex = index && window.innerWidth <= MOBILE_VIEWPORT;
+  const page = mobileIndex || matchPath(AppPath.Home, pathname) ? MobileHomePage
+    : matchPath(AppPath.PageLayoutPage, pathname) ? StandalonePageLayoutPage
     : matchPath(AppPath.RecordIndexPage, pathname) ? RecordIndexPage
     : matchPath(AppPath.RecordShowPage, pathname) ? RecordShowPage
     : undefined;
   // At startup restrict the hint to known workspace URLs. Once the router
   // has matched the main outlet, all its pages need these two layouts.
-  if (!page && !inMainOutlet) return;
+  if (!page && !index && !inMainOutlet) return;
   DefaultLayout.preload();
   MainAppLayoutWithSidePanel.preload();
   page?.preload();

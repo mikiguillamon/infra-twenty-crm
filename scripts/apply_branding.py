@@ -467,6 +467,21 @@ REPLACEMENTS[FRONT / "modules/metadata-store/hooks/useLoadStaleMetadataEntities.
         "query: FindTableWidgetViewsDocument,\n              variables: { viewTypes: WIDGET_VIEW_TYPES },",
     )
 ]
+# atomWithStorage serializes the whole collection to IndexedDB and broadcasts
+# it to other tabs on every set. Keep the stale check above this guard, even
+# after an interrupted load left the desired hash staged.
+REPLACEMENTS[FRONT / "modules/metadata-store/hooks/useLoadMinimalMetadata.ts"] = [
+    (
+        "        store.set(metadataStoreState.atomFamily(entityKey), (prev) => ({",
+        """        if (entry.draftCollectionHash === hash ||
+            (entry.status === 'up-to-date' && entry.currentCollectionHash === hash &&
+             entry.draftCollectionHash === undefined)) {
+          continue;
+        }
+
+        store.set(metadataStoreState.atomFamily(entityKey), (prev) => ({""",
+    ),
+]
 REPLACEMENTS[FRONT / "index.tsx"] = [
     (
         "const renderApp = () => {",
@@ -524,7 +539,15 @@ REPLACEMENTS[FRONT / "modules/app/routing/utils/createWorkspaceRouteObjects.tsx"
             f"    default: module.{name},\n  }})),\n);"
             for folder, name in ROUTE_PAGES
         ),
-        "import { RecordIndexPage, RecordShowPage, StandalonePageLayoutPage } from '@/app/routing/JffWorkspaceRoutes';",
+        "import { RecordIndexPage, RecordShowPage, StandalonePageLayoutPage, MobileHomePage } from '@/app/routing/JffWorkspaceRoutes';",
+    ),
+    (
+        """const MobileHomePage = lazy(() =>
+  import('~/pages/mobile-home/MobileHomePage').then((module) => ({
+    default: module.MobileHomePage,
+  })),
+);""",
+        "// MobileHomePage shares the preloaded route module.",
     ),
 ]
 REPLACEMENTS[FRONT / "modules/page-layout/widgets/front-component/components/FrontComponentWidgetRenderer.tsx"] = [
@@ -744,11 +767,12 @@ REPLACEMENTS[SERVER.parent / "user-workspace/user-workspace.entity.ts"] = [
     (
         "  permissionFlags?: PermissionFlagType[];",
         "  permissionFlags?: PermissionFlagType[];\n\n"
-        "  @Field(() => Boolean, { nullable: true })\n  isWorkspaceAdmin?: boolean;",
+        "  @Field(() => Boolean, { nullable: true })\n  isWorkspaceAdmin?: boolean;\n\n"
+        "  @Field(() => [String], { nullable: true })\n  adminOnlyNavigationItemIds?: string[];",
     ),
 ]
 REPLACEMENTS[SERVER.parent / "user-workspace/constants/user-workspace-entity-non-cached-properties.constant.ts"] = [
-    ("  'permissionFlags',", "  'permissionFlags',\n  'isWorkspaceAdmin',"),
+    ("  'permissionFlags',", "  'permissionFlags',\n  'isWorkspaceAdmin',\n  'adminOnlyNavigationItemIds',"),
 ]
 REPLACEMENTS[METADATA / "role/dtos/user-workspace-permissions.dto.ts"] = [
     ("  'objectPermissions' |", "  'isWorkspaceAdmin' | 'objectPermissions' |"),
@@ -760,7 +784,7 @@ REPLACEMENTS[METADATA / "role/utils/fromUserWorkspacePermissionsToUserWorkspaceP
 
 MODULES = FRONT / "modules"
 REPLACEMENTS[MODULES / "users/graphql/fragments/userQueryFragment.ts"] = [
-    ("      isImpersonating", "      isWorkspaceAdmin\n      isImpersonating"),
+    ("      isImpersonating", "      isWorkspaceAdmin\n      adminOnlyNavigationItemIds\n      isImpersonating"),
 ]
 # The upstream Docker build consumes the checked-in GraphQL documents. Both
 # UserQueryFragment and GetCurrentUser include the same selection and type.
@@ -776,14 +800,15 @@ MEMBERSHIP_FIELDS = graphql_fields("permissionFlags", "isImpersonating")
 REPLACEMENTS[GENERATED_METADATA] = [
     (
         "  isImpersonating?: Maybe<Scalars['Boolean']['output']>;",
+        "  adminOnlyNavigationItemIds?: Maybe<Array<string>>;\n"
         "  isWorkspaceAdmin?: Maybe<Scalars['Boolean']['output']>;\n"
         "  isImpersonating?: Maybe<Scalars['Boolean']['output']>;",
     ),
-    (MEMBERSHIP_TYPE, MEMBERSHIP_TYPE.replace("isImpersonating", "isWorkspaceAdmin?: boolean | null, isImpersonating")),
-    (MEMBERSHIP_FIELDS, graphql_fields("permissionFlags", "isWorkspaceAdmin", "isImpersonating")),
+    (MEMBERSHIP_TYPE, MEMBERSHIP_TYPE.replace("isImpersonating", "isWorkspaceAdmin?: boolean | null, adminOnlyNavigationItemIds?: Array<string> | null, isImpersonating")),
+    (MEMBERSHIP_FIELDS, graphql_fields("permissionFlags", "isWorkspaceAdmin", "adminOnlyNavigationItemIds", "isImpersonating")),
 ]
 REPLACEMENTS[MODULES / "auth/states/currentUserWorkspaceState.ts"] = [
-    ("  'permissionFlags' |", "  'isWorkspaceAdmin' | 'permissionFlags' |"),
+    ("  'permissionFlags' |", "  'adminOnlyNavigationItemIds' | 'isWorkspaceAdmin' | 'permissionFlags' |"),
 ]
 for path, user in (
     ("users/hooks/useLoadCurrentUser.ts", "user"),
@@ -793,9 +818,268 @@ for path, user in (
         (
             "      setCurrentUserWorkspace({",
             "      setCurrentUserWorkspace({\n"
+            f"        adminOnlyNavigationItemIds: {user}.currentUserWorkspace.adminOnlyNavigationItemIds,\n"
             f"        isWorkspaceAdmin: {user}.currentUserWorkspace.isWorkspaceAdmin === true,",
         ),
     ]
+
+
+# Keep visibility private and separate from login branding. Deliver the policy
+# with the existing membership request, never via the public login document.
+REPLACEMENTS[SERVER.parent / "user/user.resolver.ts"] = [
+    (
+        "import { In, Repository } from 'typeorm';",
+        """import { In, IsNull, Repository } from 'typeorm';
+import { workspaceBrandingStore } from '../workspace/WorkspaceBrandingStore';
+import { NavigationMenuItemEntity } from 'src/engine/metadata-modules/navigation-menu-item/entities/navigation-menu-item.entity';""",
+    ),
+    (
+        "  private async getUserWorkspacePermissions({",
+        """  @Mutation(() => [String])
+  @UseGuards(
+    AuthPrincipalGuard({
+      userSession: { standard: true, impersonated: false, playground: false, workspaceAgnostic: false },
+      apiKey: false, oauthClient: false, application: false,
+    }),
+    SettingsPermissionGuard(PermissionFlagType.WORKSPACE),
+  )
+  async updateNavigationVisibility(
+    @AuthWorkspace() workspace: WorkspaceEntity,
+    @AuthUserWorkspaceId() userWorkspaceId: string,
+    @Args('workspaceId', { type: () => String }) workspaceId: string,
+    @Args('restrict', { type: () => [String] }) restrict: string[],
+    @Args('release', { type: () => [String] }) release: string[],
+  ): Promise<string[]> {
+    if (workspace.id !== workspaceId || restrict.length + release.length > 2000) {
+      throw new BadRequestException('Invalid workspace or menu changes');
+    }
+    const membership = await this.permissionsService.getUserWorkspacePermissions({ workspaceId, userWorkspaceId });
+    if (!membership.isWorkspaceAdmin) throw new BadRequestException('Workspace admin required');
+    if (restrict.length) {
+      const count = await this.userWorkspaceRepository.manager.countBy(NavigationMenuItemEntity, {
+        workspaceId, userWorkspaceId: IsNull(), id: In(restrict),
+      });
+      if (count !== restrict.length) throw new BadRequestException('Invalid workspace menu item');
+    }
+    return workspaceBrandingStore.updateNavigationVisibility(workspaceId, restrict, release);
+  }
+
+  private async getUserWorkspacePermissions({""",
+    ),
+    (
+        """    const userWorkspacePermissions =
+      fromUserWorkspacePermissionsToUserWorkspacePermissionsDto(
+        await this.getUserWorkspacePermissions({
+          currentUserWorkspace,
+          workspace: refreshedWorkspace,
+        }),
+      );""",
+        """    const [permissions, adminOnlyNavigationItemIds] = await Promise.all([
+      this.getUserWorkspacePermissions({ currentUserWorkspace, workspace: refreshedWorkspace }),
+      workspaceBrandingStore.readNavigationVisibility(refreshedWorkspace.id).catch(() => undefined),
+    ]);
+    const userWorkspacePermissions = fromUserWorkspacePermissionsToUserWorkspacePermissionsDto(permissions);""",
+    ),
+    (
+        "        ...userWorkspacePermissions,",
+        "        ...userWorkspacePermissions,\n        adminOnlyNavigationItemIds,",
+    ),
+]
+# adminOnly is a UI draft field. It is not sent to native create/update mutations.
+REPLACEMENTS[GENERATED_METADATA].append((
+    "export type NavigationMenuItem = {",
+    "export type NavigationMenuItem = {\n  adminOnly?: boolean;",
+))
+# Do not redirect desktop / to the first CRM object while membership and
+# menu visibility are still unknown.
+REPLACEMENTS[MODULES / "navigation/hooks/useDefaultHomePagePath.ts"] = [
+    (
+        "export const useDefaultHomePagePath = () => {",
+        "import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';\n\n"
+        "export const useDefaultHomePagePath = () => {\n"
+        "  const membershipReady = useAtomStateValue(isCurrentUserLoadedState);",
+    ),
+    (
+        "    if (!areObjectMetadataItemsLoaded || !areNavigationMenuItemsLoaded) {",
+        "    if (!membershipReady || !areObjectMetadataItemsLoaded || !areNavigationMenuItemsLoaded) {",
+    ),
+    ("    areNavigationMenuItemsLoaded,", "    membershipReady,\n    areNavigationMenuItemsLoaded,"),
+]
+REPLACEMENTS[MODULES / "navigation/hooks/__tests__/useDefaultHomePagePath.test.ts"] = [
+    (
+        "import { currentUserState } from '@/auth/states/currentUserState';",
+        "import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';\n"
+        "import { currentUserState } from '@/auth/states/currentUserState';",
+    ),
+    (
+        "          setCurrentUserWorkspace(mockedUserData.currentUserWorkspace);",
+        "          jotaiStore.set(isCurrentUserLoadedState.atom, true);\n"
+        "          setCurrentUserWorkspace({ ...mockedUserData.currentUserWorkspace, adminOnlyNavigationItemIds: [] });",
+    ),
+]
+NAV = MODULES / "navigation-menu-item"
+REPLACEMENTS[NAV / "common/states/navigationMenuItemsSelector.ts"] = [
+    (
+        "export const navigationMenuItemsSelector = createAtomSelector<",
+        """import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
+import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';
+import { isWorkspaceAdminSelector } from '@/auth/hooks/useIsWorkspaceAdmin';
+import { visibleNavigationItems } from '@/navigation-menu-item/common/utils/navigationVisibility';
+
+export const navigationMenuItemsSelector = createAtomSelector<""",
+    ),
+    (
+        "    return items;",
+        """    if (!get(isCurrentUserLoadedState)) return [];
+    return visibleNavigationItems(items, get(isWorkspaceAdminSelector),
+      get(currentUserWorkspaceState)?.adminOnlyNavigationItemIds);""",
+    ),
+]
+# Failed optimistic changes must restore every raw item including hidden ones.
+for action in ("Update", "Delete"):
+    REPLACEMENTS[NAV / f"common/hooks/use{action}ManyNavigationMenuItems.ts"] = [
+        (
+            "import { navigationMenuItemsSelector } from '@/navigation-menu-item/common/states/navigationMenuItemsSelector';",
+            "import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';",
+        ),
+        (
+            "    const previousItems = store.get(navigationMenuItemsSelector.atom);",
+            "    const previousItems = store.get(metadataStoreState.atomFamily('navigationMenuItems')).current "
+            "as unknown as import('~/generated-metadata/graphql').NavigationMenuItem[];",
+        ),
+    ]
+# Do not initialize a blank draft while the current membership is loading.
+REPLACEMENTS[MODULES / "layout-customization/hooks/useEnterLayoutCustomizationMode.ts"] = [
+    (
+        "import { useStore } from 'jotai';",
+        "import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';\n"
+        "import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';\n"
+        "import { useStore } from 'jotai';",
+    ),
+    (
+        "    if (!hasLayoutsPermission) {",
+        "    if (!hasLayoutsPermission || !store.get(isCurrentUserLoadedState.atom) ||\n"
+        "        !store.get(currentUserWorkspaceState.atom)?.adminOnlyNavigationItemIds) {",
+    ),
+]
+REPLACEMENTS[MODULES / "layout-customization/hooks/__tests__/useEnterLayoutCustomizationMode.test.tsx"] = [
+    (
+        "import { renderHook } from '@testing-library/react';",
+        "import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';\n"
+        "import { isCurrentUserLoadedState } from '@/auth/states/isCurrentUserLoadedState';\n"
+        "import { renderHook } from '@testing-library/react';",
+    ),
+    (
+        "    store.set(metadataStoreState.atomFamily('navigationMenuItems'), {",
+        "    store.set(isCurrentUserLoadedState.atom, true);\n"
+        "    store.set(currentUserWorkspaceState.atom, { objectsPermissions: [], adminOnlyNavigationItemIds: [] });\n"
+        "    store.set(metadataStoreState.atomFamily('navigationMenuItems'), {",
+    ),
+]
+# Stable inputs let the existing sort hooks reuse their result on rerenders.
+REPLACEMENTS[NAV / "common/hooks/useNavigationObjectMetadataItems.ts"] = [
+    (
+        "export const useNavigationObjectMetadataItems = () => {",
+        "import { useMemo } from 'react';\n\nexport const useNavigationObjectMetadataItems = () => {",
+    ),
+    (
+        "  return objectMetadataItems.filter(",
+        "  return useMemo(() => objectMetadataItems.filter(",
+    ),
+    ("      CoreObjectNameSingular.WorkflowVersion,\n  );",
+     "      CoreObjectNameSingular.WorkflowVersion,\n  ), [objectMetadataItems]);"),
+]
+REPLACEMENTS[NAV / "display/hooks/useNavigationMenuItemsData.ts"] = [
+    (
+        "type NavigationMenuItemsData = {",
+        """import { useMemo } from 'react';
+import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
+import { useIsWorkspaceAdmin } from '@/auth/hooks/useIsWorkspaceAdmin';
+import { visibleNavigationItems } from '@/navigation-menu-item/common/utils/navigationVisibility';
+
+type NavigationMenuItemsData = {""",
+    ),
+    (
+        """  const userNavigationMenuItems = navigationMenuItems.filter((item) =>
+    isDefined(item.userWorkspaceId),
+  );
+
+  const workspaceNavigationMenuItemsFromState =
+    filterWorkspaceNavigationMenuItems(navigationMenuItems);""",
+        """  const admin = useIsWorkspaceAdmin();
+  const restrictions = useAtomStateValue(currentUserWorkspaceState)?.adminOnlyNavigationItemIds;
+  const userNavigationMenuItems = useMemo(() =>
+    navigationMenuItems.filter(item => isDefined(item.userWorkspaceId)), [navigationMenuItems]);
+  const workspaceNavigationMenuItemsFromState = useMemo(() =>
+    filterWorkspaceNavigationMenuItems(navigationMenuItems), [navigationMenuItems]);""",
+    ),
+    (
+        "      ? navigationMenuItemsDraft",
+        "      ? (admin ? navigationMenuItemsDraft : visibleNavigationItems(navigationMenuItemsDraft, false, restrictions))",
+    ),
+]
+REPLACEMENTS[NAV / "edit/components/NavigationMenuItemActions.tsx"] = [
+    ("  const { t } = useLingui();", "  const { t, i18n } = useLingui();"),
+    (
+        "  IconChevronUp,",
+        "  IconLock,\n  IconLockOpen,\n  IconChevronUp,",
+    ),
+    (
+        "type NavigationMenuItemActionsProps = {",
+        """import { useIsWorkspaceAdmin } from '@/auth/hooks/useIsWorkspaceAdmin';
+import { navigationMenuItemsDraftState } from '@/navigation-menu-item/common/states/navigationMenuItemsDraftState';
+import { useSetAtomState } from '@/ui/utilities/state/jotai/hooks/useSetAtomState';
+
+type NavigationMenuItemActionsProps = {""",
+    ),
+    (
+        "  const { getIcon } = useIcons();",
+        "  const { getIcon } = useIcons();\n"
+        "  const admin = useIsWorkspaceAdmin();\n"
+        "  const setDraft = useSetAtomState(navigationMenuItemsDraftState);",
+    ),
+    (
+        "  const folders: NavigationMenuItemOption[] = [",
+        """  if (admin && section === 'workspace' && !item.userWorkspaceId) {
+    const locale = i18n.locale.split('-')[0];
+    const [onlyAdmins, showAll] = locale === 'ca' ? ['Només administradors', 'Mostra a tothom'] as const
+      : locale === 'es' ? ['Solo administradores', 'Mostrar a todos'] as const
+      : ['Admins only', 'Show to everyone'] as const;
+    actions.unshift({
+      id: 'admin-only',
+      label: item.adminOnly ? showAll : onlyAdmins,
+      contextualText: item.adminOnly ? onlyAdmins : undefined,
+      Icon: item.adminOnly ? IconLockOpen : IconLock,
+      onClick: () => {
+        setDraft(draft => draft?.map(row => row.id === item.id
+          ? { ...row, adminOnly: !row.adminOnly } : row) ?? null);
+        onClose();
+      },
+    });
+  }
+  const folders: NavigationMenuItemOption[] = [""",
+    ),
+]
+REPLACEMENTS[NAV / "edit/hooks/useSaveNavigationMenuItemsDraft.ts"].extend([
+    (
+        "export const useSaveNavigationMenuItemsDraft = () => {",
+        """import { currentWorkspaceState } from '@/auth/states/currentWorkspaceState';
+import { useSaveNavigationVisibility } from '@/navigation-menu-item/edit/hooks/useSaveNavigationVisibility';
+
+export const useSaveNavigationMenuItemsDraft = () => {
+  const saveVisibility = useSaveNavigationVisibility();""",
+    ),
+    (
+        "    const draft = store.get(navigationMenuItemsDraftState.atom);",
+        "    const workspaceId = store.get(currentWorkspaceState.atom)?.id;\n"
+        "    const draft = store.get(navigationMenuItemsDraftState.atom);",
+    ),
+    (
+        "    await updateManyNavigationMenuItems(updateInputs);\n  }, [",
+        "    await updateManyNavigationMenuItems(updateInputs);\n"
+        "    await saveVisibility(workspaceId, workspaceItems, draft);\n  }, [\n    saveVisibility,",
+    ),
+])
 
 
 def admin_navigation(path, anchor, *changes):
@@ -936,6 +1220,8 @@ def apply(source: Path) -> None:
     planned[target] = overlay
 
     for filename, relative in (
+        ("navigationVisibility.ts", FRONT / "modules/navigation-menu-item/common/utils"),
+        ("useSaveNavigationVisibility.ts", FRONT / "modules/navigation-menu-item/edit/hooks"),
         ("useIsWorkspaceAdmin.ts", FRONT / "modules/auth/hooks"),
         ("useWorkspaceBrowserIdentity.ts", FRONT / "modules/app/hooks"),
         ("SettingsWorkspaceBranding.tsx", FRONT / "pages/settings/general"),

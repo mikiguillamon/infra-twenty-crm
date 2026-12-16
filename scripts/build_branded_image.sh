@@ -72,6 +72,8 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
   test -s "$front/index.html"
   test -s "$front/.vite/manifest.json"
   engine="$front/../engine"
+  grep -q updateNavigationVisibility "$engine/core-modules/user/user.resolver.js"
+  grep -q adminOnlyNavigationItemIds "$engine/core-modules/user-workspace/user-workspace.entity.js"
   grep -q isWorkspaceAdmin "$engine/core-modules/user-workspace/user-workspace.entity.js"
   grep -q isWorkspaceAdmin "$engine/metadata-modules/permissions/permissions.service.js"
   grep -q isWorkspaceAdmin "$engine/metadata-modules/role/utils/fromUserWorkspacePermissionsToUserWorkspacePermissionsDto.js"

@@ -169,3 +169,47 @@ test('only existing fingerprinted build assets receive immutable public cache he
   }
   for(const path of ['/../secret-Abcd1234.js','/nested/index-Abcd1234.js','/file.js','/file-Abcd1234.json'])assert.equal(isImmutableFrontendAsset(path),false);
 });
+
+test('a failed managed read must not tell mobile clients that the layout is missing', async t => {
+  const { workspaceBrandingStore } = require(root + '/WorkspaceBrandingStore.js');
+  const { serveWorkspaceBranding } = require(root + '/serveWorkspaceBranding.js');
+  const read = t.mock.method(workspaceBrandingStore, 'read', async () => null);
+  const request = { method: 'GET', path: '/' + A + '.json' };
+  const response = {
+    setHeader() {},
+    status(code) { this.statusCode = code; return this; },
+    end() {},
+  };
+  await serveWorkspaceBranding(request, response);
+  assert.equal(response.statusCode, 404);
+  read.mock.mockImplementation(async () => { throw new Error('Storage unavailable'); });
+  await serveWorkspaceBranding(request, response);
+  assert.equal(response.statusCode, 503);
+});
+
+test('admin-only items are private, scoped to a workspace and survive a branding reset', async t => {
+  const {store} = await fixture(t);
+  const item = 'b2345678-1234-4234-8234-123456789abc';
+  assert.deepEqual(await store.readNavigationVisibility(A), []);
+  await store.updateNavigationVisibility(A, [item], []);
+  await store.reset(A);
+  assert.deepEqual(await store.readNavigationVisibility(A), [item]);
+  assert.deepEqual(await store.readNavigationVisibility(B), []);
+  assert.ok(!(await store.read(A)).includes(item));
+  await assert.rejects(store.updateNavigationVisibility(A, ['../invalid'], []));
+  await assert.rejects(store.updateNavigationVisibility('../invalid', [item], []));
+  await Promise.all([store.updateNavigationVisibility(A, [B], []), store.updateNavigationVisibility(A, [A], [item])]);
+  assert.deepEqual((await store.readNavigationVisibility(A)).sort(), [A,B].sort());
+});
+
+test('unreadable visibility cannot silently reset restrictions or follow links', async t => {
+  const {store,managed,folder} = await fixture(t);
+  await mkdir(managed);
+  const target = join(folder, 'other');
+  await writeFile(target, JSON.stringify([B]));
+  await symlink(target, join(managed, A + '.json.visibility'));
+  await assert.rejects(store.readNavigationVisibility(A));
+  await assert.rejects(store.updateNavigationVisibility(A, [], [B]));
+  await writeFile(join(managed, B + '.json.visibility'), '{');
+  await assert.rejects(store.readNavigationVisibility(B));
+});
