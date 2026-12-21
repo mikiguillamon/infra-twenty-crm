@@ -1,11 +1,15 @@
 import { useQuery } from '@apollo/client/react';
-import { type ComponentProps, createContext, createElement, useEffect, useSyncExternalStore } from 'react';
+import { type ComponentProps, createContext, createElement, useContext, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { matchPath, useLocation } from 'react-router-dom';
 import { AppPath } from 'twenty-shared/types';
 import { MOBILE_VIEWPORT } from 'twenty-ui/theme';
 
 import { useIsLogged } from '@/auth/hooks/useIsLogged';
-import { FindOnePageLayoutDocument, PageLayoutType, WidgetType } from '~/generated-metadata/graphql';
+import {
+  FindOneFrontComponentDocument, FindOnePageLayoutDocument,
+  type FindOnePageLayoutQuery, GetApplicationSdkClientChecksumsDocument,
+  PageLayoutType, WidgetType,
+} from '~/generated-metadata/graphql';
 import { lazyWithPreload } from '~/utils/lazyWithPreload';
 
 export const DefaultLayout = lazyWithPreload(() =>
@@ -79,6 +83,62 @@ export const preloadWorkspaceRoute = (pathname: string, inMainOutlet = false) =>
   page?.preload();
 };
 
+// The page and the widget can share a live Apollo observer. Never prime
+// arbitrary widgets, hidden tabs, or conditional content from a layout.
+export const singleComponentId = (
+  layout: FindOnePageLayoutQuery['getPageLayout'],
+  pageId?: string,
+) => {
+  if (!pageId || layout?.id !== pageId || layout.type !== PageLayoutType.STANDALONE_PAGE ||
+      layout.tabs?.length !== 1) return;
+  const [tab] = layout.tabs;
+  if (!tab.isActive || tab.widgets?.length !== 1) return;
+  const [widget] = tab.widgets;
+  if (!widget.isActive || widget.deletedAt || widget.conditionalDisplay ||
+      widget.conditionalAvailabilityExpression || widget.type !== WidgetType.FRONT_COMPONENT ||
+      widget.configuration?.__typename !== 'FrontComponentConfiguration') return;
+  return widget.configuration.frontComponentId;
+};
+
+const useComponentQueries = (id?: string) => {
+  const { data, loading, error } = useQuery(FindOneFrontComponentDocument, {
+    variables: { id: id ?? '' },
+    skip: !id,
+    fetchPolicy: 'cache-and-network',
+  });
+  const component = id && data?.frontComponent?.id === id ? data.frontComponent : undefined;
+  const applicationId = component?.usesSdkClient ? component.applicationId : undefined;
+  const { data: checksums, loading: checksumsLoading } = useQuery(
+    GetApplicationSdkClientChecksumsDocument,
+    {
+      variables: { applicationId: applicationId ?? '' },
+      skip: !applicationId,
+      fetchPolicy: 'cache-and-network',
+    },
+  );
+  return useMemo(() => ({
+    id, frontComponent: component, loading, error, checksums, checksumsLoading,
+  }), [id, component, loading, error, checksums, checksumsLoading]);
+};
+
+export const JffComponentQuery = createContext<ReturnType<typeof useComponentQueries> | undefined>(undefined);
+
+export const useJffComponentQuery = (id: string) => {
+  const watched = useContext(JffComponentQuery);
+  const shared = watched?.id === id ? watched : undefined;
+  const local = useComponentQueries(shared ? undefined : id);
+  return shared ?? local;
+};
+
+// Warm only static code on intentional navigation. Never follow a link,
+// execute a query or start a component on pointer/focus events.
+const warmLink = (event: Event) => {
+  const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
+  if (!(link instanceof HTMLAnchorElement) || link.origin !== location.origin ||
+      link.hasAttribute('download') || link.pathname === location.pathname) return;
+  preloadWorkspaceRoute(link.pathname);
+};
+
 // Only the main outlet mounts this hook. The normal metadata and widget gates
 // still own rendering, authorization and creation of application tokens.
 export const useJffWorkspacePreload = () => {
@@ -94,7 +154,18 @@ export const useJffWorkspacePreload = () => {
     if (logged) preloadWorkspaceRoute(pathname, true);
   }, [logged, pathname]);
 
+  useEffect(() => {
+    if (!logged || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
+    document.addEventListener('pointerdown', warmLink, true);
+    document.addEventListener('focusin', warmLink, true);
+    return () => {
+      document.removeEventListener('pointerdown', warmLink, true);
+      document.removeEventListener('focusin', warmLink, true);
+    };
+  }, [logged]);
+
   const layout = data?.getPageLayout;
+  const component = useComponentQueries(logged ? singleComponentId(layout, pageLayoutId) : undefined);
   useEffect(() => {
     if (!logged || !pageLayoutId || layout?.id !== pageLayoutId ||
         layout.type !== PageLayoutType.STANDALONE_PAGE) return;
@@ -106,5 +177,5 @@ export const useJffWorkspacePreload = () => {
 
   // Apollo watches this exact layout with cache-and-network for the lifetime
   // of the route. Nested consumers can subscribe without a second network read.
-  return logged ? pageLayoutId : undefined;
+  return { watchedId: logged ? pageLayoutId : undefined, component };
 };

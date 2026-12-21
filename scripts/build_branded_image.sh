@@ -116,6 +116,12 @@ docker run --rm --entrypoint /bin/sh "$image" -ec '
       if (!key || seen.has(key)) throw Error(\"Expected an on-demand route: \" + name);
     }
     seen.clear();
+    const catalog = Object.keys(manifest).find(key => /[/]AllIcons[-.]/.test(manifest[key].file));
+    if (!catalog) throw Error(\"Missing icon catalog\");
+    visit(catalog);
+    console.log(JSON.stringify({iconModules:seen.size}));
+    if (seen.size > 12) throw Error(\"Icon catalog still fragmented\");
+    seen.clear();
     const route = [\"index.html\", \"DefaultLayout.tsx\", \"MainAppLayoutWithSidePanel.tsx\", \"StandalonePageLayoutPage.tsx\"];
     for (const name of route) {
       const key = Object.keys(manifest).find(key => key === name || key.endsWith(\"/\" + name));

@@ -162,13 +162,14 @@ class BrandingOverlayTests(unittest.TestCase):
             self.assertIn("import('@/side-panel/components/SidePanelRouter')", lazy_router)
             self.assertIn("<LazyRoute>", lazy_router)
 
-    def test_only_initial_modules_are_grouped(self):
+    def test_startup_takes_priority_over_shared_icons(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.fixture(root)
             branding.apply(root)
             config = (root / branding.FRONT.parent / "vite.config.ts").read_text()
-            self.assertIn("groups: [{ name: 'startup', tags: ['$initial'] }]", config)
+            self.assertIn("name: 'startup', tags: ['$initial'], priority: 1", config)
+            self.assertIn("name: 'shared-icons', test: /@tabler[/]icons-react[/].*[/]icons[/]Icon/, minShareCount: 2", config)
             self.assertIn("manifest: true", config)
             self.assertNotIn("manualChunks:", config)
 
