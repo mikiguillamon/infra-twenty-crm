@@ -499,13 +499,15 @@ REPLACEMENTS[FRONT / "index.tsx"] = [
 REPLACEMENTS[FRONT / "modules/metadata-store/components/MinimalMetadataGate.tsx"] = [
     (
         "export const MinimalMetadataGate = () => {",
-        "import { JffWatchedLayoutId, useJffWorkspacePreload } from '@/app/routing/JffWorkspaceRoutes';\n\n"
-        "export const MinimalMetadataGate = () => {\n  const watchedId = useJffWorkspacePreload();",
+        "import { JffComponentQuery, JffWatchedLayoutId, useJffWorkspacePreload } from '@/app/routing/JffWorkspaceRoutes';\n\n"
+        "export const MinimalMetadataGate = () => {\n  const { watchedId, component } = useJffWorkspacePreload();",
     ),
     (
         "      <Outlet />",
         "      <JffWatchedLayoutId.Provider value={watchedId}>\n"
-        "        <Outlet />\n"
+        "        <JffComponentQuery.Provider value={component}>\n"
+        "          <Outlet />\n"
+        "        </JffComponentQuery.Provider>\n"
         "      </JffWatchedLayoutId.Provider>",
     ),
 ]
@@ -552,6 +554,11 @@ REPLACEMENTS[FRONT / "modules/app/routing/utils/createWorkspaceRouteObjects.tsx"
     ),
 ]
 REPLACEMENTS[FRONT / "modules/page-layout/widgets/front-component/components/FrontComponentWidgetRenderer.tsx"] = [
+    ("import { isFullPageWidget } from '@/page-layout/widgets/utils/isFullPageWidget';",
+     "import { isFullPageWidget } from '@/page-layout/widgets/utils/isFullPageWidget';\n"
+     "import { PageContentSkeletonLoader } from '~/loading/components/PageContentSkeletonLoader';"),
+    ("  const loadingFallback = isFullPageFrontComponent ? null : (",
+     "  const loadingFallback = isFullPageFrontComponent ? <PageContentSkeletonLoader /> : ("),
     ("import { Suspense, lazy } from 'react';", "import { Suspense } from 'react';"),
     (
         """const FrontComponentRenderer = lazy(() =>
@@ -573,16 +580,19 @@ REPLACEMENTS[FRONT / "modules/front-components/components/FrontComponentRenderer
         "  sdkClientChecksumsLoading: boolean;",
     ),
     (
-        "  const frontComponent = data?.frontComponent;",
-        """  const frontComponent = data?.frontComponent;
-  const { data: checksums, loading: checksumsLoading } = useQuery(
-    GetApplicationSdkClientChecksumsDocument,
-    {
-      variables: { applicationId: frontComponent?.applicationId ?? '' },
-      skip: !frontComponent?.usesSdkClient,
-    },
-  );""",
+        "import { useQuery } from '@apollo/client/react';",
+        "import { useJffComponentQuery } from '@/app/routing/JffWorkspaceRoutes';",
     ),
+    ("  FindOneFrontComponentDocument,\n  type FindOneFrontComponentQuery,\n  GetApplicationSdkClientChecksumsDocument,",
+     "  type FindOneFrontComponentQuery,"),
+    (
+        """  const { data, loading, error } = useQuery(FindOneFrontComponentDocument, {
+    variables: { id: frontComponentId },
+  });""",
+        """  const { frontComponent, loading, error, checksums, checksumsLoading } =
+    useJffComponentQuery(frontComponentId);""",
+    ),
+    ("  const frontComponent = data?.frontComponent;", "  // The route may already be watching this exact component."),
     (
         "          frontComponent={frontComponent}",
         "          frontComponent={frontComponent}\n"
@@ -643,10 +653,13 @@ REPLACEMENTS.setdefault(Path("packages/twenty-front/vite.config.ts"), []).extend
     (
         "        output: {\n          plugins: [",
         '''        output: {
-          // Collapse only the dependencies already required by index.html.
-          // Keep routes, the side panel and optional widgets outside this group.
+          // Startup takes precedence. Only group Tabler modules shared by
+          // lazy entries, leaving catalog-only icons in AllIcons.
           codeSplitting: {
-            groups: [{ name: 'startup', tags: ['$initial'] }],
+            groups: [
+              { name: 'startup', tags: ['$initial'], priority: 1 },
+              { name: 'shared-icons', test: /@tabler[/]icons-react[/].*[/]icons[/]Icon/, minShareCount: 2 },
+            ],
           },
           plugins: [''',
     ),
